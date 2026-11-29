@@ -50,7 +50,6 @@ public interface AuditEntryRepository extends JpaRepository<AuditEntry, UUID> {
               and (
                 coalesce(:outcome, '') = '' or
                 case
-                  when coalesce(:outcome, '') = '' then true
                   when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%FAIL%' then 'FAILURE'
                   when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%ERROR%' then 'FAILURE'
                   when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%REJECT%' then 'FAILURE'
@@ -88,7 +87,6 @@ public interface AuditEntryRepository extends JpaRepository<AuditEntry, UUID> {
               and (
                 coalesce(:outcome, '') = '' or
                 case
-                  when coalesce(:outcome, '') = '' then true
                   when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%FAIL%' then 'FAILURE'
                   when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%ERROR%' then 'FAILURE'
                   when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%REJECT%' then 'FAILURE'
