@@ -1,6 +1,7 @@
 package org.unipod.unipoderpbackend.repository.auth;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -9,6 +10,12 @@ import org.unipod.unipoderpbackend.model.auth.UserProfile;
 
 public interface UserProfileRepository extends JpaRepository<UserProfile, UUID> {
     boolean existsByStudentNumberIgnoreCase(String studentNumber);
+
+    @Query("""
+            select profile from UserProfile profile, ApiUser user
+            where profile.userId = user.id and lower(user.email) = lower(:email)
+            """)
+    Optional<UserProfile> findByEmailIgnoreCase(@Param("email") String email);
 
     /**
      * Matches a phone number regardless of how it was typed at signup. Both
