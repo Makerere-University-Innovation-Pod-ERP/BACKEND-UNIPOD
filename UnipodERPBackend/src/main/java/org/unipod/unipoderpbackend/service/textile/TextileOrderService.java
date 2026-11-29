@@ -118,8 +118,10 @@ public class TextileOrderService {
     @Transactional(readOnly = true)
     public Map<String, Object> list(Actor actor) {
         requireOrderReader(actor);
-        List<Map<String, Object>> items = orders.findAllByDepartmentOrderByUpdatedAtDescCreatedAtDesc(DEPARTMENT).stream()
-                .map(this::toResponse).toList();
+        List<DepartmentOrder> all = orders.findAllByDepartmentOrderByUpdatedAtDescCreatedAtDesc(DEPARTMENT);
+        Map<UUID, org.unipod.unipoderpbackend.model.finance.PaymentProofStatus> latestProofStatus = latestProofStatuses(all);
+        List<Map<String, Object>> items = all.stream()
+                .map(order -> toResponse(order, latestProofStatus)).toList();
         return Map.of("items", items);
     }
 
@@ -738,6 +740,10 @@ public class TextileOrderService {
     }
 
     private Map<String, Object> toResponse(DepartmentOrder order) {
+        return toResponse(order, null);
+    }
+
+    private Map<String, Object> toResponse(DepartmentOrder order, Map<UUID, org.unipod.unipoderpbackend.model.finance.PaymentProofStatus> latestProofStatus) {
         JsonNode specs = readJson(order.getSpecs());
         JsonNode estimate = specs.path("estimate");
         JsonNode quote = order.getQuote() == null ? null : readJson(order.getQuote());
@@ -770,7 +776,7 @@ public class TextileOrderService {
         out.put("estimate", estimate.isMissingNode() || estimate.isNull() ? null : readEstimate(estimate));
         out.put("quote", quote == null || quote.isNull() ? null : readQuote(quote));
         Map<String, Object> payment = new LinkedHashMap<>();
-        payment.put("status", paymentStatus(order));
+        payment.put("status", paymentStatus(order, latestProofStatus));
         payment.put("reference", order.getInvoiceId() == null ? null : order.getInvoiceId().toString());
         payment.put("confirmedAt", order.getPaymentConfirmedAt() == null
                 ? null : order.getPaymentConfirmedAt().toString());
@@ -825,6 +831,10 @@ public class TextileOrderService {
     }
 
     private String paymentStatus(DepartmentOrder order) {
+        return paymentStatus(order, null);
+    }
+
+    private String paymentStatus(DepartmentOrder order, Map<UUID, org.unipod.unipoderpbackend.model.finance.PaymentProofStatus> latestProofStatus) {
         if (order.getInvoiceId() == null) return "NOT_REQUESTED";
         syncInvoice(order);
         String status = order.getInvoiceStatus();
@@ -832,15 +842,32 @@ public class TextileOrderService {
         return switch (status) {
             case "WAITING_FOR_CHECK" -> "PROOF_SUBMITTED";
             case "PAID", "RECEIPTED" -> "CONFIRMED";
-            case "WAITING_FOR_PROOF" -> hasRejectedProof(order.getInvoiceId()) ? "REJECTED" : "AWAITING_PROOF";
+            case "WAITING_FOR_PROOF" -> hasRejectedProof(order.getInvoiceId(), latestProofStatus) ? "REJECTED" : "AWAITING_PROOF";
             default -> "AWAITING_PROOF";
         };
     }
 
-    private boolean hasRejectedProof(UUID invoiceId) {
+    private boolean hasRejectedProof(UUID invoiceId, Map<UUID, org.unipod.unipoderpbackend.model.finance.PaymentProofStatus> latestProofStatus) {
+        if (latestProofStatus != null) {
+            return latestProofStatus.get(invoiceId) == org.unipod.unipoderpbackend.model.finance.PaymentProofStatus.REJECTED;
+        }
         return proofs.findFirstByInvoiceIdOrderByUploadedAtDescIdDesc(invoiceId)
                 .map(proof -> proof.getStatus() == org.unipod.unipoderpbackend.model.finance.PaymentProofStatus.REJECTED)
                 .orElse(false);
+    }
+
+    private Map<UUID, org.unipod.unipoderpbackend.model.finance.PaymentProofStatus> latestProofStatuses(List<DepartmentOrder> orders) {
+        List<UUID> invoiceIds = orders.stream()
+                .map(DepartmentOrder::getInvoiceId)
+                .filter(id -> id != null)
+                .distinct()
+                .toList();
+        if (invoiceIds.isEmpty()) return Map.of();
+        Map<UUID, org.unipod.unipoderpbackend.model.finance.PaymentProofStatus> out = new java.util.HashMap<>();
+        for (org.unipod.unipoderpbackend.model.finance.InvoicePaymentProof proof : proofs.findLatestByInvoiceIds(invoiceIds)) {
+            out.put(proof.getInvoiceId(), proof.getStatus());
+        }
+        return out;
     }
 
     private List<Map<String, Object>> readHistory(String existing) {
