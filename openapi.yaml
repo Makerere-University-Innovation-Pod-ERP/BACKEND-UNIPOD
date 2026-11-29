@@ -5756,7 +5756,7 @@ paths:
     get:
       tags: [Machines]
       operationId: listTextileMachines
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: The textile workshop machines
       description: |
         The machines are wrapped in `items`, ordered by name ignoring case. A machine that is not `WORKING` is
@@ -5775,7 +5775,7 @@ paths:
     post:
       tags: [Machines]
       operationId: registerTextileMachine
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Add a machine to the workshop list
       description: |
         Names are unique within the department, ignoring case (`409`). The state defaults to `WORKING`. Recorded as
@@ -5807,7 +5807,7 @@ paths:
     post:
       tags: [Machines]
       operationId: reportTextileMachine
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER]
       summary: Report a fault, or a service that is due
       description: |
         `multipart/form-data` with a JSON part `report` (`{kind, description}`, `kind` defaults to `FAULT`) and an
@@ -5850,7 +5850,7 @@ paths:
     post:
       tags: [Machines]
       operationId: markTextileMachineWorking
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Mark a machine working again
       description: |
         Resets the state to `WORKING` and sets the note (a default when none is sent). The body is optional. A
@@ -6160,7 +6160,7 @@ paths:
     get:
       tags: [Stock]
       operationId: listTextileStock
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: The textile stock list
       description: |
         Items ordered by name ignoring case. Quantities can be fractional (two decimals). Every role except SUBMITTER may read. `movementsThisWeek` counts the movements recorded in the last seven days.
@@ -6178,7 +6178,7 @@ paths:
     post:
       tags: [Stock]
       operationId: registerTextileStockItem
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Add an item to the textile stock list
       description: |
         A missing `sku` is generated. An opening `quantity` is recorded as a `RECEIVED` movement so the history
@@ -6210,7 +6210,7 @@ paths:
     get:
       tags: [Stock]
       operationId: listTextileStockMovements
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: The textile stock history, newest first
       description: |
         The latest 200 movements, wrapped in `items`. Every role except SUBMITTER may read.
@@ -6228,7 +6228,7 @@ paths:
     post:
       tags: [Stock]
       operationId: recordTextileStockMovement
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Record stock received, used or corrected
       description: |
         Stock can never go below zero: a movement that would do so returns `422` and changes nothing, even when
@@ -6263,7 +6263,7 @@ paths:
     patch:
       tags: [Stock]
       operationId: updateTextileStockMinimum
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Change an item's low-stock minimum
       description: |
         Only `minimum` can be changed here. It must be zero or more. Recorded as `stock.minimum_changed`.
@@ -7967,7 +7967,7 @@ paths:
     get:
       tags: [Textile]
       operationId: getTextileCalendar
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: Textile workshop calendar
       description: |
         Workshop and training bookings that overlap the dates, soonest first, with their sign-ups, and the
@@ -8006,7 +8006,7 @@ paths:
     post:
       tags: [Textile]
       operationId: createTextileBooking
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Book the textile workshop
       description: |
         Books the Textile department's facility and approves it at once; clash rules are those of the lab (`409`).
@@ -8039,7 +8039,7 @@ paths:
     post:
       tags: [Textile]
       operationId: cancelTextileBooking
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Cancel a workshop booking
       description: |
         A reason is required. The slot is free again. Cancelling a booking that is already cancelled, or one that
@@ -8082,7 +8082,7 @@ paths:
     post:
       tags: [Textile]
       operationId: addTextileAttendee
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Sign someone up for a training session
       description: |
         Only TRAINING bookings take sign-ups. Sign-up is `409` when the session is full, cancelled or already over,
@@ -8125,7 +8125,7 @@ paths:
     put:
       tags: [Textile]
       operationId: setTextileAttendance
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Record whether a sign-up attended
       description: |
         Sets `attended` for one sign-up and returns the whole booking. A cancelled booking is `409`; someone who is
@@ -10015,6 +10015,7 @@ components:
         - FINANCE_OFFICER
         - OBSERVER
         - TELECOMS_DOMAIN_OWNER
+        - TEXTILE_DOMAIN_OWNER
     CreateSubmissionRequest:
       type: object
       additionalProperties: false
