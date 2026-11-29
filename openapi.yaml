@@ -4399,7 +4399,7 @@ paths:
     patch:
       tags: [Training]
       operationId: recordTrainingAttendance
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Record attendance
       description: |
         Only for a CONFIRMED participant of this session (409 while payment is pending). A
@@ -4914,7 +4914,7 @@ paths:
     get:
       tags: [Equipment]
       operationId: listMultimediaEquipment
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: The multimedia equipment register
       description: |
         A plain array (not paged), ordered by name ignoring case. Equipment is counted per type: each row has a
@@ -4935,7 +4935,7 @@ paths:
     post:
       tags: [Equipment]
       operationId: registerMultimediaEquipment
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Add a kind of equipment to the register
       description: |
         Asset tags are unique across all departments, ignoring case; a second item with the same tag returns `409`.
@@ -4968,7 +4968,7 @@ paths:
     post:
       tags: [Equipment]
       operationId: reportMultimediaEquipmentFault
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER]
       summary: Report a fault on multimedia equipment
       description: |
         Flags the whole item `FAULTY`, shows the description as its `note`, keeps a fault report and notifies the
@@ -5002,7 +5002,7 @@ paths:
     get:
       tags: [Equipment]
       operationId: listTelecomsEquipment
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: The telecoms lab equipment register
       description: |
         The items are wrapped in `items`, ordered by name ignoring case. The telecoms register has no `category`.
@@ -5021,7 +5021,7 @@ paths:
     post:
       tags: [Equipment]
       operationId: registerTelecomsEquipment
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Add a kind of equipment to the telecoms register
       description: |
         Same rules as the multimedia register (`category` is accepted but not shown on this screen). Recorded in
@@ -5053,7 +5053,7 @@ paths:
     post:
       tags: [Equipment]
       operationId: markMultimediaEquipmentWorking
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Put faulty multimedia equipment back in service
       description: |
         Clears `FAULTY` or `UNDER_MAINTENANCE` after a person has checked the item: the state becomes `AVAILABLE`, or
@@ -5091,7 +5091,7 @@ paths:
     post:
       tags: [Equipment]
       operationId: markTelecomsEquipmentWorking
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Put faulty telecoms equipment back in service
       description: |
         Clears `FAULTY` or `UNDER_MAINTENANCE` after a person has checked the item: the state becomes `AVAILABLE`, or
@@ -5129,7 +5129,7 @@ paths:
     post:
       tags: [Equipment]
       operationId: reportTelecomsEquipmentFault
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER]
       summary: Report a fault on telecoms equipment
       description: |
         Same behaviour as the multimedia fault report. A department coordinator may act only in a department they belong to (a sector named like it); an administrator may act in all of them.
@@ -5160,7 +5160,7 @@ paths:
     get:
       tags: [Equipment loans]
       operationId: listTelecomsLoans
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: Equipment loans, newest first
       description: |
         The latest 500 loans, wrapped in `items`. `status` is `OVERDUE` for an active loan whose `dateBack` is
@@ -5179,7 +5179,7 @@ paths:
     post:
       tags: [Equipment loans]
       operationId: requestTelecomsLoan
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER]
       summary: Ask to borrow equipment
       description: |
         Starts as `PENDING_APPROVAL` and reserves nothing. The request must look possible when it is made: more units
@@ -5216,7 +5216,7 @@ paths:
     post:
       tags: [Equipment loans]
       operationId: approveTelecomsLoan
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Approve a loan
       description: |
         Puts the loan straight on loan (`ACTIVE`) and takes the units out of `availableQuantity`; the last unit marks
@@ -5254,7 +5254,7 @@ paths:
     post:
       tags: [Equipment loans]
       operationId: declineTelecomsLoan
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Decline a loan
       description: |
         Records who declined and why in `managerApproval`; no units are touched. The body is optional. Only a loan
@@ -5290,7 +5290,7 @@ paths:
     post:
       tags: [Equipment loans]
       operationId: returnTelecomsLoan
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Record the return of a loan
       description: |
         Gives the units back and records the condition they came back in. An overdue loan can be returned. Only a
@@ -5472,7 +5472,7 @@ paths:
     get:
       tags: [Textile]
       operationId: getTextileOrderPhoto
-      x-required-roles: [ADMINISTRATOR, INNOVATION_COORDINATOR, DEPARTMENT_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, INNOVATION_COORDINATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: Download an order's reference photo
       description: Uses the same order-read policy; the photo is stored privately and is not exposed as a public URL.
       parameters:
@@ -5504,7 +5504,7 @@ paths:
     get:
       tags: [Textile]
       operationId: listTextilePriceItems
-      x-required-roles: [ADMINISTRATOR, INNOVATION_COORDINATOR, DEPARTMENT_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, INNOVATION_COORDINATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: List active Textile prices
       responses:
         '200':
@@ -5886,7 +5886,7 @@ paths:
     get:
       tags: [Stock]
       operationId: listCncStock
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: The CNC & Carpentry stock list
       description: |
         Items ordered by name ignoring case. Quantities can be fractional (two decimals). Every role except SUBMITTER may read. `movementsThisWeek` counts the movements recorded in the last seven days.
@@ -5904,7 +5904,7 @@ paths:
     post:
       tags: [Stock]
       operationId: registerCncStockItem
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Add an item to the CNC & Carpentry stock list
       description: |
         A missing `sku` is generated. An opening `quantity` is recorded as a `RECEIVED` movement so the history
@@ -5936,7 +5936,7 @@ paths:
     get:
       tags: [Stock]
       operationId: listCncStockMovements
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: The CNC & Carpentry stock history, newest first
       description: |
         The latest 200 movements, wrapped in `items`. Every role except SUBMITTER may read.
@@ -5954,7 +5954,7 @@ paths:
     post:
       tags: [Stock]
       operationId: recordCncStockMovement
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Record stock received, used or corrected
       description: |
         Stock can never go below zero: a movement that would do so returns `422` and changes nothing, even when
@@ -5989,7 +5989,7 @@ paths:
     patch:
       tags: [Stock]
       operationId: updateCncStockMinimum
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Change an item's low-stock minimum
       description: |
         Only `minimum` can be changed here. It must be zero or more. Recorded as `stock.minimum_changed`.
@@ -6023,7 +6023,7 @@ paths:
     get:
       tags: [Stock]
       operationId: listTelecomsStock
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER, TELECOMS_DOMAIN_OWNER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER, TELECOMS_DOMAIN_OWNER]
       summary: The telecoms stock list
       description: |
         Items ordered by name ignoring case. Quantities can be fractional (two decimals). Every role except SUBMITTER may read.
@@ -6041,7 +6041,7 @@ paths:
     post:
       tags: [Stock]
       operationId: registerTelecomsStockItem
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TELECOMS_DOMAIN_OWNER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, TELECOMS_DOMAIN_OWNER]
       summary: Add an item to the telecoms stock list
       description: |
         A missing `sku` is generated. An opening `quantity` is recorded as a `RECEIVED` movement so the history
@@ -6073,7 +6073,7 @@ paths:
     get:
       tags: [Stock]
       operationId: listTelecomsStockMovements
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER, TELECOMS_DOMAIN_OWNER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER, TELECOMS_DOMAIN_OWNER]
       summary: The telecoms stock history, newest first
       description: |
         The latest 200 movements, wrapped in `items`. Every role except SUBMITTER may read.
@@ -6091,7 +6091,7 @@ paths:
     post:
       tags: [Stock]
       operationId: recordTelecomsStockMovement
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TELECOMS_DOMAIN_OWNER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, TELECOMS_DOMAIN_OWNER]
       summary: Record stock received, used or corrected
       description: |
         Stock can never go below zero: a movement that would do so returns `422` and changes nothing, even when
@@ -6126,7 +6126,7 @@ paths:
     patch:
       tags: [Stock]
       operationId: updateTelecomsStockMinimum
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TELECOMS_DOMAIN_OWNER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, TELECOMS_DOMAIN_OWNER]
       summary: Change an item's low-stock minimum
       description: |
         Only `minimum` can be changed here. It must be zero or more. Recorded as `stock.minimum_changed`.
@@ -7345,7 +7345,7 @@ paths:
     patch:
       tags: [Media]
       operationId: changeMediaRequestStatus
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Move a media request forward
       description: |
         Moves the card one step: REQUESTED to SCHEDULED to IN_PRODUCTION to DELIVERED. A skip, a repeat, a move
@@ -7389,7 +7389,7 @@ paths:
     patch:
       tags: [Media]
       operationId: updateMediaRequestDetails
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Set a media request studio, assignee, date and description
       description: |
         Omitted or null fields are left as they are; a blank `assignee` or `description` clears it. The studio and
@@ -7933,7 +7933,7 @@ paths:
     post:
       tags: [Telecoms]
       operationId: createLabBooking
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Book the Telecoms lab
       description: |
         Books the Telecoms department's facility and confirms it at once. The clash rules of `/bookings` apply:
@@ -8175,7 +8175,7 @@ paths:
     get:
       tags: [Telecoms]
       operationId: listBootcamps
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: Telecoms bootcamps
       description: |
         The sessions of the Telecoms department, newest first, as `{ items }`, each with who is enrolled and the
@@ -8196,7 +8196,7 @@ paths:
     post:
       tags: [Telecoms]
       operationId: createBootcamp
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Create a bootcamp
       description: |
         A bootcamp is a published training session of the Telecoms department held at the Telecoms Lab. If the
@@ -8229,7 +8229,7 @@ paths:
     post:
       tags: [Telecoms]
       operationId: enrollInBootcamp
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Enrol someone in a bootcamp
       description: |
         Registers the person for the training session, so the seat is taken under the session lock: a full
@@ -8273,7 +8273,7 @@ paths:
     post:
       tags: [Telecoms]
       operationId: saveBootcampAttendance
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER]
       summary: Save a bootcamp attendance roster
       description: |
         Applies the whole roster or none of it. Someone who has not paid cannot be marked PRESENT (`409`); an ABSENT
