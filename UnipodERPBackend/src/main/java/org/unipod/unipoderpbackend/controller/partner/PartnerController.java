@@ -54,6 +54,12 @@ public class PartnerController {
         return partners.list();
     }
 
+    @GetMapping("/{id}")
+    @PreAuthorize(READ_ROLES)
+    public PartnerResponse get(@PathVariable UUID id) {
+        return partners.get(id);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize(MANAGE_ROLES)
