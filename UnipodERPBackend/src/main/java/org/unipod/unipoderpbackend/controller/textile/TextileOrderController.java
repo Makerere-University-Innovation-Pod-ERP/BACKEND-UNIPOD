@@ -76,7 +76,7 @@ public class TextileOrderController {
 
     @PostMapping(value = "/orders", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR','RECEPTIONIST')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR','RECEPTIONIST','TEXTILE_DOMAIN_OWNER')")
     public Map<String, Object> create(@Valid @RequestPart("order") TextileOrderRequest request,
                                       @RequestPart(value = "photo", required = false) MultipartFile photo,
                                       Authentication authentication) {
@@ -84,12 +84,19 @@ public class TextileOrderController {
     }
 
     @PutMapping(value = "/orders/{id}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR','RECEPTIONIST')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR','RECEPTIONIST','TEXTILE_DOMAIN_OWNER')")
     public Map<String, Object> update(@PathVariable UUID id,
                                       @Valid @RequestPart("order") TextileOrderRequest request,
                                       @RequestPart(value = "photo", required = false) MultipartFile photo,
                                       Authentication authentication) {
         return orders.update(id, request, photo, currentActor.from(authentication));
+    }
+
+    @org.springframework.web.bind.annotation.DeleteMapping("/orders/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR','RECEPTIONIST','TEXTILE_DOMAIN_OWNER')")
+    public void delete(@PathVariable UUID id, Authentication authentication) {
+        orders.deleteDraft(id, currentActor.from(authentication));
     }
 
     @GetMapping("/price-list")
@@ -99,49 +106,49 @@ public class TextileOrderController {
     }
 
     @PostMapping("/orders/{id}/quote")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR','TEXTILE_DOMAIN_OWNER')")
     public Map<String, Object> quote(@PathVariable UUID id, @Valid @RequestBody TextileQuoteRequest request,
                                      Authentication authentication) {
         return orders.quote(id, request, currentActor.from(authentication));
     }
 
     @PostMapping("/orders/{id}/request-details")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR','TEXTILE_DOMAIN_OWNER')")
     public Map<String, Object> requestDetails(@PathVariable UUID id, @Valid @RequestBody TextileMessageRequest request,
                                               Authentication authentication) {
         return orders.requestDetails(id, request.message(), currentActor.from(authentication));
     }
 
     @PostMapping("/orders/{id}/send-back")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR','TEXTILE_DOMAIN_OWNER')")
     public Map<String, Object> sendBack(@PathVariable UUID id, @Valid @RequestBody TextileReasonRequest request,
                                         Authentication authentication) {
         return orders.sendBack(id, request.reason(), currentActor.from(authentication));
     }
 
     @PostMapping("/orders/{id}/transitions")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR','TEXTILE_DOMAIN_OWNER')")
     public Map<String, Object> transition(@PathVariable UUID id, @Valid @RequestBody TextileTransitionRequest request,
                                           Authentication authentication) {
         return orders.transition(id, request, currentActor.from(authentication));
     }
 
     @PutMapping("/orders/{id}/production")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR','TEXTILE_DOMAIN_OWNER')")
     public Map<String, Object> production(@PathVariable UUID id, @Valid @RequestBody TextileProductionRequest request,
                                            Authentication authentication) {
         return orders.saveProduction(id, request, currentActor.from(authentication));
     }
 
     @PutMapping("/orders/{id}/quality")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR','TEXTILE_DOMAIN_OWNER')")
     public Map<String, Object> quality(@PathVariable UUID id, @Valid @RequestBody TextileQualityRequest request,
                                        Authentication authentication) {
         return orders.saveQuality(id, request, currentActor.from(authentication));
     }
 
     @PostMapping("/orders/{id}/collection")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR','RECEPTIONIST')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','DEPARTMENT_COORDINATOR','RECEPTIONIST','TEXTILE_DOMAIN_OWNER')")
     public Map<String, Object> collection(@PathVariable UUID id, @Valid @RequestBody TextileCollectionRequest request,
                                           Authentication authentication) {
         return orders.recordCollection(id, request.collectedBy(), currentActor.from(authentication));

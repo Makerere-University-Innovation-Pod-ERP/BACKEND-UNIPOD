@@ -104,6 +104,24 @@ class DepartmentAccessTest {
     }
 
     @Test
+    void textileDomainOwnerMayManageOnlyTextileDepartment() {
+        Actor owner = new Actor("textile@test.local", ApiUserRole.TEXTILE_DOMAIN_OWNER, Set.of(textile));
+
+        assertDoesNotThrow(() -> access.require(owner, DepartmentCode.TEXTILE));
+        assertDoesNotThrow(() -> access.requireManage(owner, DepartmentCode.TEXTILE));
+        assertThrows(AccessDeniedException.class, () -> access.require(owner, DepartmentCode.TELECOMS));
+        assertThrows(AccessDeniedException.class, () -> access.requireManage(owner, DepartmentCode.TELECOMS));
+    }
+
+    @Test
+    void textileDomainOwnerWithoutTextileMembershipIsRefused() {
+        Actor owner = new Actor("textile@test.local", ApiUserRole.TEXTILE_DOMAIN_OWNER, Set.of(telecoms));
+
+        assertThrows(AccessDeniedException.class, () -> access.require(owner, DepartmentCode.TEXTILE));
+        assertThrows(AccessDeniedException.class, () -> access.requireManage(owner, DepartmentCode.TEXTILE));
+    }
+
+    @Test
     void sectorNamesMatchTheDepartmentAliases() {
         assertEquals(Optional.of(DepartmentCode.TELECOMS), DepartmentSectorNames.codeOf(" Telecom Lab "));
         assertEquals(Optional.of(DepartmentCode.TELECOMS), DepartmentSectorNames.codeOf("Telecommunications"));

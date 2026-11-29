@@ -46,6 +46,7 @@ import org.unipod.unipoderpbackend.model.operations.DepartmentOrder;
 import org.unipod.unipoderpbackend.model.operations.StockItem;
 import org.unipod.unipoderpbackend.model.stock.StockMovementType;
 import org.unipod.unipoderpbackend.repository.equipment.MachineRepository;
+import org.unipod.unipoderpbackend.repository.finance.InvoicePaymentProofRepository;
 import org.unipod.unipoderpbackend.repository.finance.InvoiceRepository;
 import org.unipod.unipoderpbackend.repository.finance.PriceListItemRepository;
 import org.unipod.unipoderpbackend.repository.operations.DepartmentOrderRepository;
@@ -69,7 +70,7 @@ public class TextileOrderService {
     private static final long MAX_PHOTO_BYTES = 15L * 1024 * 1024;
     private static final Set<ApiUserRole> READ_ROLES = Set.of(
             ApiUserRole.ADMINISTRATOR, ApiUserRole.INNOVATION_COORDINATOR, ApiUserRole.DEPARTMENT_COORDINATOR,
-            ApiUserRole.RECEPTIONIST, ApiUserRole.FACT_FINDING_OFFICER, ApiUserRole.REVIEWER,
+            ApiUserRole.TEXTILE_DOMAIN_OWNER, ApiUserRole.RECEPTIONIST, ApiUserRole.FACT_FINDING_OFFICER, ApiUserRole.REVIEWER,
             ApiUserRole.SECTOR_OFFICER, ApiUserRole.IP_LIAISON, ApiUserRole.FINANCE_OFFICER,
             ApiUserRole.OBSERVER);
 
@@ -78,6 +79,7 @@ public class TextileOrderService {
     private final MachineRepository machines;
     private final PriceListItemRepository priceItems;
     private final InvoiceRepository invoices;
+    private final InvoicePaymentProofRepository proofs;
     private final PriceListService priceList;
     private final SectorService sectors;
     private final DepartmentAccess access;
@@ -89,7 +91,8 @@ public class TextileOrderService {
 
     public TextileOrderService(DepartmentOrderRepository orders, StockItemRepository stockItems,
                                MachineRepository machines, PriceListItemRepository priceItems,
-                               InvoiceRepository invoices, PriceListService priceList, SectorService sectors,
+                               InvoiceRepository invoices, InvoicePaymentProofRepository proofs,
+                               PriceListService priceList, SectorService sectors,
                                DepartmentAccess access, StockService stock, DocumentStorage storage,
                                AuditTrail audit, ObjectMapper mapper, Clock clock) {
         this.orders = orders;
@@ -97,6 +100,7 @@ public class TextileOrderService {
         this.machines = machines;
         this.priceItems = priceItems;
         this.invoices = invoices;
+        this.proofs = proofs;
         this.priceList = priceList;
         this.sectors = sectors;
         this.access = access;
@@ -114,8 +118,10 @@ public class TextileOrderService {
     @Transactional(readOnly = true)
     public Map<String, Object> list(Actor actor) {
         requireOrderReader(actor);
-        List<Map<String, Object>> items = orders.findAllByDepartmentOrderByUpdatedAtDescCreatedAtDesc(DEPARTMENT).stream()
-                .map(this::toResponse).toList();
+        List<DepartmentOrder> all = orders.findAllByDepartmentOrderByUpdatedAtDescCreatedAtDesc(DEPARTMENT);
+        Map<UUID, org.unipod.unipoderpbackend.model.finance.PaymentProofStatus> latestProofStatus = latestProofStatuses(all);
+        List<Map<String, Object>> items = all.stream()
+                .map(order -> toResponse(order, latestProofStatus)).toList();
         return Map.of("items", items);
     }
 
@@ -197,6 +203,20 @@ public class TextileOrderService {
         audit.record(actor.email(), "textile_order.updated", "textile_order", order.getId(), null,
                 AuditTrail.details("status", order.getStage()));
         return toResponse(order);
+    }
+
+    @Transactional
+    public void deleteDraft(UUID id, Actor actor) {
+        DepartmentOrder order = requireForUpdate(id);
+        requireDraftEditor(order, actor);
+        if (!"DRAFT".equals(order.getStage())) {
+            throw new OperationsConflictException("Only a draft order can be discarded.");
+        }
+        String photoReference = readJson(order.getSpecs()).path("photo").path("reference").asText(null);
+        orders.delete(order);
+        deletePhotoAfterCommit(photoReference, null);
+        audit.record(actor.email(), "textile_order.deleted", "textile_order", id, null,
+                AuditTrail.details("status", "DRAFT"));
     }
 
     @Transactional(readOnly = true)
@@ -643,14 +663,14 @@ public class TextileOrderService {
         if (!READ_ROLES.contains(actor.role())) {
             throw new AccessDeniedException("You cannot read Textile orders.");
         }
-        if (actor.role() == ApiUserRole.DEPARTMENT_COORDINATOR) {
+        if (actor.role() == ApiUserRole.DEPARTMENT_COORDINATOR || actor.role() == ApiUserRole.TEXTILE_DOMAIN_OWNER) {
             access.require(actor, DEPARTMENT);
         }
     }
 
     private void requireOrderCreator(Actor actor) {
         if (actor.role() == ApiUserRole.ADMINISTRATOR) return;
-        if (actor.role() == ApiUserRole.DEPARTMENT_COORDINATOR) {
+        if (actor.role() == ApiUserRole.DEPARTMENT_COORDINATOR || actor.role() == ApiUserRole.TEXTILE_DOMAIN_OWNER) {
             access.requireManage(actor, DEPARTMENT);
             return;
         }
@@ -661,7 +681,7 @@ public class TextileOrderService {
 
     private void requireDraftEditor(DepartmentOrder order, Actor actor) {
         if (actor.role() == ApiUserRole.ADMINISTRATOR) return;
-        if (actor.role() == ApiUserRole.DEPARTMENT_COORDINATOR) {
+        if (actor.role() == ApiUserRole.DEPARTMENT_COORDINATOR || actor.role() == ApiUserRole.TEXTILE_DOMAIN_OWNER) {
             access.requireManage(actor, DEPARTMENT);
             return;
         }
@@ -720,6 +740,10 @@ public class TextileOrderService {
     }
 
     private Map<String, Object> toResponse(DepartmentOrder order) {
+        return toResponse(order, null);
+    }
+
+    private Map<String, Object> toResponse(DepartmentOrder order, Map<UUID, org.unipod.unipoderpbackend.model.finance.PaymentProofStatus> latestProofStatus) {
         JsonNode specs = readJson(order.getSpecs());
         JsonNode estimate = specs.path("estimate");
         JsonNode quote = order.getQuote() == null ? null : readJson(order.getQuote());
@@ -752,7 +776,7 @@ public class TextileOrderService {
         out.put("estimate", estimate.isMissingNode() || estimate.isNull() ? null : readEstimate(estimate));
         out.put("quote", quote == null || quote.isNull() ? null : readQuote(quote));
         Map<String, Object> payment = new LinkedHashMap<>();
-        payment.put("status", paymentStatus(order));
+        payment.put("status", paymentStatus(order, latestProofStatus));
         payment.put("reference", order.getInvoiceId() == null ? null : order.getInvoiceId().toString());
         payment.put("confirmedAt", order.getPaymentConfirmedAt() == null
                 ? null : order.getPaymentConfirmedAt().toString());
@@ -807,13 +831,43 @@ public class TextileOrderService {
     }
 
     private String paymentStatus(DepartmentOrder order) {
+        return paymentStatus(order, null);
+    }
+
+    private String paymentStatus(DepartmentOrder order, Map<UUID, org.unipod.unipoderpbackend.model.finance.PaymentProofStatus> latestProofStatus) {
         if (order.getInvoiceId() == null) return "NOT_REQUESTED";
         syncInvoice(order);
-        return switch (order.getInvoiceStatus()) {
+        String status = order.getInvoiceStatus();
+        if (status == null) return "AWAITING_PROOF";
+        return switch (status) {
             case "WAITING_FOR_CHECK" -> "PROOF_SUBMITTED";
             case "PAID", "RECEIPTED" -> "CONFIRMED";
+            case "WAITING_FOR_PROOF" -> hasRejectedProof(order.getInvoiceId(), latestProofStatus) ? "REJECTED" : "AWAITING_PROOF";
             default -> "AWAITING_PROOF";
         };
+    }
+
+    private boolean hasRejectedProof(UUID invoiceId, Map<UUID, org.unipod.unipoderpbackend.model.finance.PaymentProofStatus> latestProofStatus) {
+        if (latestProofStatus != null) {
+            return latestProofStatus.get(invoiceId) == org.unipod.unipoderpbackend.model.finance.PaymentProofStatus.REJECTED;
+        }
+        return proofs.findFirstByInvoiceIdOrderByUploadedAtDescIdDesc(invoiceId)
+                .map(proof -> proof.getStatus() == org.unipod.unipoderpbackend.model.finance.PaymentProofStatus.REJECTED)
+                .orElse(false);
+    }
+
+    private Map<UUID, org.unipod.unipoderpbackend.model.finance.PaymentProofStatus> latestProofStatuses(List<DepartmentOrder> orders) {
+        List<UUID> invoiceIds = orders.stream()
+                .map(DepartmentOrder::getInvoiceId)
+                .filter(id -> id != null)
+                .distinct()
+                .toList();
+        if (invoiceIds.isEmpty()) return Map.of();
+        Map<UUID, org.unipod.unipoderpbackend.model.finance.PaymentProofStatus> out = new java.util.HashMap<>();
+        for (org.unipod.unipoderpbackend.model.finance.InvoicePaymentProof proof : proofs.findLatestByInvoiceIds(invoiceIds)) {
+            out.put(proof.getInvoiceId(), proof.getStatus());
+        }
+        return out;
     }
 
     private List<Map<String, Object>> readHistory(String existing) {

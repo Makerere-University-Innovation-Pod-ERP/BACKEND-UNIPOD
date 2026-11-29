@@ -43,6 +43,7 @@ import org.unipod.unipoderpbackend.model.operations.DepartmentOrder;
 import org.unipod.unipoderpbackend.model.operations.StockItem;
 import org.unipod.unipoderpbackend.model.stock.StockMovementType;
 import org.unipod.unipoderpbackend.repository.equipment.MachineRepository;
+import org.unipod.unipoderpbackend.repository.finance.InvoicePaymentProofRepository;
 import org.unipod.unipoderpbackend.repository.finance.InvoiceRepository;
 import org.unipod.unipoderpbackend.repository.finance.PriceListItemRepository;
 import org.unipod.unipoderpbackend.repository.operations.DepartmentOrderRepository;
@@ -82,6 +83,7 @@ class TextileOrderServiceAccessTest {
                 mock(MachineRepository.class),
                 mock(PriceListItemRepository.class),
                 mock(InvoiceRepository.class),
+                mock(InvoicePaymentProofRepository.class),
                 priceList,
                 sectors,
                 mock(DepartmentAccess.class),

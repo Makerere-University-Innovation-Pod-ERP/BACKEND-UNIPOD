@@ -30,7 +30,13 @@ public class DepartmentAccess {
      * Enforces the department boundary for actions whose endpoint role gate also allows non-manager roles.
      */
     public void require(Actor actor, DepartmentCode department) {
-        if (actor.role() != ApiUserRole.DEPARTMENT_COORDINATOR) {
+        if (actor.role() == ApiUserRole.TEXTILE_DOMAIN_OWNER) {
+            if (department != DepartmentCode.TEXTILE || !departmentsOf(actor).contains(department)) {
+                throw new AccessDeniedException("Not a member of the " + department + " department.");
+            }
+            return;
+        }
+        if (!isDepartmentScopedManager(actor.role())) {
             return;
         }
         if (!departmentsOf(actor).contains(department)) {
@@ -39,15 +45,25 @@ public class DepartmentAccess {
     }
 
     /**
-     * Enforces manager-only actions: administrators may act anywhere; coordinators only in their departments.
+     * Enforces manager-only actions: administrators may act anywhere; department-scoped managers only in their departments.
      */
     public void requireManage(Actor actor, DepartmentCode department) {
         if (actor.role() == ApiUserRole.ADMINISTRATOR) {
             return;
         }
-        if (actor.role() != ApiUserRole.DEPARTMENT_COORDINATOR || !departmentsOf(actor).contains(department)) {
+        if (actor.role() == ApiUserRole.TEXTILE_DOMAIN_OWNER) {
+            if (department != DepartmentCode.TEXTILE || !departmentsOf(actor).contains(department)) {
+                throw new AccessDeniedException("You can only manage your own department.");
+            }
+            return;
+        }
+        if (!isDepartmentScopedManager(actor.role()) || !departmentsOf(actor).contains(department)) {
             throw new AccessDeniedException("You can only manage your own department.");
         }
+    }
+
+    private static boolean isDepartmentScopedManager(ApiUserRole role) {
+        return role == ApiUserRole.DEPARTMENT_COORDINATOR;
     }
 
     public Set<DepartmentCode> departmentsOf(Actor actor) {
