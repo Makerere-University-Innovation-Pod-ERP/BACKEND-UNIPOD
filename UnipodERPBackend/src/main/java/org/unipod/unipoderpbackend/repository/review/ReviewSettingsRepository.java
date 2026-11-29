@@ -9,4 +9,6 @@ public interface ReviewSettingsRepository extends JpaRepository<ReviewSettings, 
     Optional<ReviewSettings> findByBriefIdAndRound(UUID briefId, int round);
 
     Optional<ReviewSettings> findTopByBriefIdOrderByRoundDesc(UUID briefId);
+
+    java.util.List<ReviewSettings> findByBriefIdOrderByRoundAsc(UUID briefId);
 }
