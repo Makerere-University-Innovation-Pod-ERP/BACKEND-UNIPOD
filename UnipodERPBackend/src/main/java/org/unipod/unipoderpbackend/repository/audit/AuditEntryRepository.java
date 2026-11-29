@@ -44,13 +44,26 @@ public interface AuditEntryRepository extends JpaRepository<AuditEntry, UUID> {
                 lower(entry.action) like '%' || :qLower || '%' or
                 lower(coalesce(entry.entity_type, '')) like '%' || :qLower || '%' or
                 lower(coalesce(entry.request_id, '')) like '%' || :qLower || '%' or
-                lower(coalesce(entry.after_value, '')) like '%' || :qLower || '%' or
-                lower(coalesce(entry.before_value, '')) like '%' || :qLower || '%'
+                lower(coalesce(cast(entry.after_value as text), '')) like '%' || :qLower || '%' or
+                lower(coalesce(cast(entry.before_value as text), '')) like '%' || :qLower || '%'
               )
               and (
                 coalesce(:outcome, '') = '' or
-                upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status',
-                    case when entry.action = 'auth.login_failed' then 'FAILURE' else 'SUCCESS' end)) = :outcome
+                case
+                  when coalesce(:outcome, '') = '' then true
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%FAIL%' then 'FAILURE'
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%ERROR%' then 'FAILURE'
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%REJECT%' then 'FAILURE'
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%DECLIN%' then 'FAILURE'
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%SUCCESS%' then 'SUCCESS'
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%OK%' then 'SUCCESS'
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%COMPLETE%' then 'SUCCESS'
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%APPROV%' then 'SUCCESS'
+                  when lower(entry.action) like '%failed%' then 'FAILURE'
+                  when lower(entry.action) like '%reject%' then 'FAILURE'
+                  when lower(entry.action) like '%declin%' then 'FAILURE'
+                  else 'SUCCESS'
+                end = :outcome
               )
               and entry.occurred_at >= :from
               and entry.occurred_at < :to
@@ -69,13 +82,26 @@ public interface AuditEntryRepository extends JpaRepository<AuditEntry, UUID> {
                 lower(entry.action) like '%' || :qLower || '%' or
                 lower(coalesce(entry.entity_type, '')) like '%' || :qLower || '%' or
                 lower(coalesce(entry.request_id, '')) like '%' || :qLower || '%' or
-                lower(coalesce(entry.after_value, '')) like '%' || :qLower || '%' or
-                lower(coalesce(entry.before_value, '')) like '%' || :qLower || '%'
+                lower(coalesce(cast(entry.after_value as text), '')) like '%' || :qLower || '%' or
+                lower(coalesce(cast(entry.before_value as text), '')) like '%' || :qLower || '%'
               )
               and (
                 coalesce(:outcome, '') = '' or
-                upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status',
-                    case when entry.action = 'auth.login_failed' then 'FAILURE' else 'SUCCESS' end)) = :outcome
+                case
+                  when coalesce(:outcome, '') = '' then true
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%FAIL%' then 'FAILURE'
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%ERROR%' then 'FAILURE'
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%REJECT%' then 'FAILURE'
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%DECLIN%' then 'FAILURE'
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%SUCCESS%' then 'SUCCESS'
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%OK%' then 'SUCCESS'
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%COMPLETE%' then 'SUCCESS'
+                  when upper(coalesce(entry.after_value ->> 'outcome', entry.after_value ->> 'status', '')) like '%APPROV%' then 'SUCCESS'
+                  when lower(entry.action) like '%failed%' then 'FAILURE'
+                  when lower(entry.action) like '%reject%' then 'FAILURE'
+                  when lower(entry.action) like '%declin%' then 'FAILURE'
+                  else 'SUCCESS'
+                end = :outcome
               )
               and entry.occurred_at >= :from
               and entry.occurred_at < :to

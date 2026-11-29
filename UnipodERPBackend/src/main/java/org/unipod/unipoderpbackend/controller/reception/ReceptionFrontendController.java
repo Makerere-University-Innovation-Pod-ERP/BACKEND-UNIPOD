@@ -5,6 +5,7 @@ import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import org.unipod.unipoderpbackend.dto.reception.frontend.*;
 import org.unipod.unipoderpbackend.service.reception.ReceptionFrontendService;
@@ -30,14 +31,14 @@ public class ReceptionFrontendController {
     public List<ReceptionDepartmentResponse> departments() { return service.departments(); }
 
     @PostMapping("/briefs/{id}/comments")
-    public ReceptionBriefResponse comment(@PathVariable UUID id, @RequestBody(required = false) ReceptionCommentRequest request, Authentication auth) { return service.comment(id, request, auth); }
+    public ReceptionBriefResponse comment(@PathVariable UUID id, @Valid @RequestBody(required = false) ReceptionCommentRequest request, Authentication auth) { return service.comment(id, request, auth); }
 
     @PostMapping("/briefs/{id}/missing-info")
-    public ReceptionBriefResponse missingInfo(@PathVariable UUID id, @RequestBody(required = false) ReceptionMissingInfoRequest request, Authentication auth) { return service.requestMissingInfo(id, request, auth); }
+    public ReceptionBriefResponse missingInfo(@PathVariable UUID id, @Valid @RequestBody(required = false) ReceptionMissingInfoRequest request, Authentication auth) { return service.requestMissingInfo(id, request, auth); }
 
     @PostMapping("/briefs/{id}/forward")
     public ReceptionBriefResponse forward(@PathVariable UUID id, @RequestBody(required = false) ReceptionForwardRequest request, Authentication auth) { return service.forward(id, request, auth); }
 
     @PostMapping("/walk-in-accounts")
-    public ReceptionWalkInAccountResponse walkIn(@RequestBody(required = false) ReceptionWalkInAccountRequest request) { return service.walkInAccount(request); }
+    public ReceptionWalkInAccountResponse walkIn(@Valid @RequestBody(required = false) ReceptionWalkInAccountRequest request) { return service.walkInAccount(request); }
 }

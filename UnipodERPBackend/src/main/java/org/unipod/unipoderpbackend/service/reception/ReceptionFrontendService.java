@@ -83,7 +83,7 @@ public class ReceptionFrontendService {
 
     @Transactional(readOnly = true)
     public List<ReceptionBriefSummaryResponse> missingDocuments(String q, Authentication auth) {
-        return listActive(q, auth).stream().filter(i -> "AWAITING_INFORMATION".equals(i.stage()) || i.missingCount() > 0).toList();
+        return listActive(q, auth).stream().filter(i -> i.missingCount() > 0).toList();
     }
 
     @Transactional(readOnly = true)
@@ -94,7 +94,7 @@ public class ReceptionFrontendService {
 
     @Transactional(readOnly = true)
     public List<ReceptionDepartmentResponse> departments() {
-        return sectors.findAllByOrderByNameAsc().stream().sorted(Comparator.comparing(Sector::getName, String.CASE_INSENSITIVE_ORDER)).map(d -> new ReceptionDepartmentResponse(d.getId().toString(), d.getName())).toList();
+        return sectors.findAllByActiveTrueOrderByNameAsc().stream().map(d -> new ReceptionDepartmentResponse(d.getId().toString(), d.getName())).toList();
     }
 
     @Transactional
@@ -102,15 +102,9 @@ public class ReceptionFrontendService {
         Submission s = visibleForUpdate(id, auth);
         String note = clean(request == null ? null : request.note());
         if (note == null) throw new InvalidSubmissionException("Comment note is required.");
-        // No dedicated comment entity in backend; record as checklist note/audit-friendly touch by adding missing info is wrong. Use history via information request is not right. Store as stage-history-like? Simpler: persist as MissingItem? No. We'll use SubmissionService request flow? No.
-        // Fallback: add a non-blocking internal marker by updating checklist note on DETAILS_COMPLETE if exists else create nothing. Better: record via audit by touching submission and using a special MissingItem resolved? No.
-        // Pragmatic: append to outcomeNote is wrong. Instead create a zero-impact stage history entry through repository directly is not available here; use Submission touch and rely on audit trail via service? No direct method.
-        // We'll implement as a lightweight no-op content note by storing in a synthetic MissingItemKind.INFORMATION resolved immediately is hacky. Better: throw unsupported? Frontend expects it.
-        // Use submissions touch by saving note in a resolved missing item record for traceability.
+        if (note.length() > 2000) throw new InvalidSubmissionException("Comment note must be at most 2000 characters.");
         Instant now = clock.instant();
-        MissingItem m = MissingItem.information(UUID.randomUUID(), s.getId(), "Reception comment", note, null, null, note, auth.getName(), now);
-        m.resolve(auth.getName(), note, now);
-        missingItems.save(m);
+        history.save(new org.unipod.unipoderpbackend.model.submission.CaseStageHistory(UUID.randomUUID(), s.getId(), s.getStage(), s.getStage(), auth.getName(), note, now));
         s.touch(now);
         submissions.save(s);
         return toBrief(s, auth);
@@ -133,12 +127,20 @@ public class ReceptionFrontendService {
         Submission s = visible(id, auth);
         String deptId = clean(request == null ? null : request.departmentId());
         if (deptId == null) throw new InvalidSubmissionException("departmentId is required.");
-        UUID sectorId = UUID.fromString(deptId);
+        final UUID sectorId;
+        try { sectorId = UUID.fromString(deptId); } catch (IllegalArgumentException ex) { throw new InvalidSubmissionException("departmentId must be a valid UUID."); }
         List<String> checked = request == null || request.checkedItemIds() == null ? List.of() : request.checkedItemIds();
         if (!checked.isEmpty()) {
             List<ReceptionCheckItemRequest> updates = new ArrayList<>();
             for (String cid : checked) {
-                try { ReceptionCheckItem item = ReceptionCheckItem.fromKey(cid); updates.add(new ReceptionCheckItemRequest(item.name(), true, null)); } catch (Exception ignored) {}
+                String key = clean(cid);
+                if (key == null) continue;
+                try {
+                    ReceptionCheckItem item = ReceptionCheckItem.fromKey(key);
+                    updates.add(new ReceptionCheckItemRequest(item.name(), true, null));
+                } catch (IllegalArgumentException ex) {
+                    throw new InvalidSubmissionException("Unknown reception checklist item: " + key);
+                }
             }
             if (!updates.isEmpty()) checklistService.update(id, new ReceptionCheckUpdateRequest(updates), auth);
         }
@@ -152,26 +154,25 @@ public class ReceptionFrontendService {
         String fullName = clean(request == null ? null : request.fullName());
         String type = clean(request == null ? null : request.type());
         if (email == null) throw new InvalidSubmissionException("email is required.");
+        if (email.length() > 254 || !email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) throw new InvalidSubmissionException("email must be a valid email address.");
+        if (fullName != null && fullName.length() > 200) throw new InvalidSubmissionException("fullName must be at most 200 characters.");
         var existingUser = users.findByEmailIgnoreCase(email);
         if (existingUser.isPresent()) {
             var u = existingUser.get();
             UserProfile p = profiles.findById(u.getId()).orElse(null);
-            String name = p == null || clean(p.getFullName()) == null ? email : p.getFullName();
+            String name = p == null || clean(p.getFullName()) == null ? (fullName == null ? email : fullName) : p.getFullName();
             String t = p == null || p.getAccountKind() == null ? defaultType(type) : mapAccountKind(p.getAccountKind().name());
-            return new ReceptionWalkInAccountResponse(u.getId().toString(), name, email, t, true);
+            return new ReceptionWalkInAccountResponse(u.getId().toString(), name, u.getEmail(), t, true);
         }
-        // No create-user flow exposed here; return a deterministic external identity for walk-in capture.
-        UUID synthetic = UUID.nameUUIDFromBytes(("walkin:" + email.toLowerCase(Locale.ROOT)).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return new ReceptionWalkInAccountResponse(synthetic.toString(), fullName == null ? email : fullName, email, defaultType(type), false);
+        throw new InvalidSubmissionException("No account found for this email. Create the user account before recording a walk-in submission.");
     }
 
     private List<ReceptionBriefSummaryResponse> listActive(String q, Authentication auth) {
         String qNorm = clean(q);
-        List<Submission> all = submissions.findAllByStageInOrderByUpdatedAtDesc(ACTIVE, PageRequest.of(0, 200)).getContent();
-        // visibility filter
+        List<Submission> all = submissions.findAllByStageInOrderByUpdatedAtDescIdAsc(ACTIVE, PageRequest.of(0, 500)).getContent();
         String scope = SubmissionVisibility.scope(auth);
         String principal = auth.getName();
-        return all.stream().filter(s -> isVisible(s, scope, principal)).filter(s -> matches(s, qNorm)).limit(100).map(this::toSummary).toList();
+        return all.stream().filter(s -> isVisible(s, scope, principal)).filter(s -> matches(s, qNorm)).map(this::toSummary).toList();
     }
 
     private boolean isVisible(Submission s, String scope, String principal) {
@@ -198,7 +199,11 @@ public class ReceptionFrontendService {
         List<SubmissionDocument> docs = documents.findAllBySubmissionIdOrderByCreatedAtAscIdAsc(s.getId());
         List<MissingItem> open = missingItems.findAllBySubmissionIdAndStatusOrderByRequestedAtAscIdAsc(s.getId(), MissingItemStatus.OPEN);
         ReceptionCheckResponse check = checklistService.get(s.getId(), auth);
-        List<ReceptionDocumentResponse> docRes = docs.stream().map(d -> new ReceptionDocumentResponse(d.getId().toString(), nz(d.getName()), "SUBMITTED".equals(String.valueOf(d.getStatus())) || "VERIFIED".equals(String.valueOf(d.getStatus())) ? "ATTACHED" : "ATTACHED")).collect(Collectors.toList());
+        List<ReceptionDocumentResponse> docRes = docs.stream().map(d -> {
+            String st = d.getStatus() == null ? "ATTACHED" : d.getStatus().name();
+            String mapped = "MISSING".equalsIgnoreCase(st) ? "MISSING" : "ATTACHED";
+            return new ReceptionDocumentResponse(d.getId().toString(), nz(d.getName()), mapped);
+        }).collect(Collectors.toList());
         for (MissingItem mi : open) {
             if (mi.getKind() == MissingItemKind.DOCUMENT) docRes.add(new ReceptionDocumentResponse("missing-" + mi.getId(), nz(mi.getLabel()), "MISSING"));
         }
@@ -210,6 +215,8 @@ public class ReceptionFrontendService {
             String requestedBy = open.stream().map(MissingItem::getRequestedBy).filter(Objects::nonNull).findFirst().orElse(nz(s.getRegisteredBy()));
             String note = open.stream().map(MissingItem::getMessage).filter(this::hasText).findFirst().orElse(open.stream().map(MissingItem::getNote).filter(this::hasText).findFirst().orElse(""));
             openReq = new ReceptionOpenRequestResponse(open.stream().map(mi -> nz(mi.getLabel())).toList(), note, dueAt == null ? null : dueAt.atZone(ZoneOffset.UTC).toLocalDate().toString(), str(requestedAt), requestedBy);
+        } else if (s.getStage() == SubmissionStage.AWAITING_INFORMATION && hasText(s.getInformationRequestedNote())) {
+            openReq = new ReceptionOpenRequestResponse(List.of(), nz(s.getInformationRequestedNote()), null, str(s.getInformationRequestedAt() == null ? s.getUpdatedAt() : s.getInformationRequestedAt()), nz(s.getRegisteredBy()));
         }
         List<ReceptionHistoryEntryResponse> hist = history.findAllBySubmissionIdOrderByChangedAtAsc(s.getId()).stream().map(h -> new ReceptionHistoryEntryResponse(h.getId().toString(), str(h.getChangedAt()), nz(h.getChangedBy()), mapHistoryAction(h.getToStage()), s.getResponsibleSectorName(), nz(h.getNote()))).toList();
         String suggested = s.getResponsibleSectorId() == null ? findDepartmentIdByName(s.getDepartment()) : s.getResponsibleSectorId().toString();
@@ -245,5 +252,11 @@ public class ReceptionFrontendService {
     private static String clean(String v) { return v == null || v.isBlank() ? null : v.trim(); }
     private boolean hasText(String v) { return v != null && !v.isBlank(); }
     private static Instant parseInstant(String v) { try { return v == null ? Instant.EPOCH : Instant.parse(v); } catch (Exception e) { return Instant.EPOCH; } }
-    private static LocalDate parseDate(String v) { try { return v == null || v.isBlank() ? null : LocalDate.parse(v.trim()); } catch (Exception e) { return null; } }
+    private static LocalDate parseDate(String v) {
+        String t = clean(v);
+        if (t == null) return null;
+        try { return LocalDate.parse(t); }
+        catch (Exception e) { throw new InvalidSubmissionException("dueDate must be a valid ISO date (YYYY-MM-DD)."); }
+    }
 }
+

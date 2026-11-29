@@ -63,6 +63,7 @@ public class AdminAuditLogService {
         if (summary == null) summary = humanize(e.getAction());
         String description = firstText(after, "description", "details", "reason", "note");
         if (description == null) description = firstText(before, "description");
+        if (description == null) description = "";
         String ip = firstText(after, "ipAddress", "ip", "remoteAddress");
         String resourceType = e.getEntityType() == null ? "" : e.getEntityType();
         return new AdminAuditLogEntryResponse(e.getId(), e.getOccurredAt(), e.getActor(), e.getActorRole(), e.getAction(), summary, description, resourceType, e.getEntityId(), outcome, ip, e.getRequestId(), e.getDepartmentId());
@@ -72,11 +73,11 @@ public class AdminAuditLogService {
         String explicit = firstText(after, "outcome", "status", "result");
         if (explicit != null) {
             String u = explicit.toUpperCase(Locale.ROOT);
-            if (u.contains("FAIL") || u.contains("ERROR") || u.contains("REJECT")) return "FAILURE";
-            if (u.contains("SUCCESS") || u.contains("OK") || u.contains("COMPLETE")) return "SUCCESS";
+            if (u.contains("FAIL") || u.contains("ERROR") || u.contains("REJECT") || u.contains("DECLIN")) return "FAILURE";
+            if (u.contains("SUCCESS") || u.contains("OK") || u.contains("COMPLETE") || u.contains("APPROV")) return "SUCCESS";
         }
-        if (action != null && action.toLowerCase(Locale.ROOT).contains("failed")) return "FAILURE";
-        if (action != null && action.toLowerCase(Locale.ROOT).contains("login_failed")) return "FAILURE";
+        String a = action == null ? "" : action.toLowerCase(Locale.ROOT);
+        if (a.contains("failed") || a.contains("reject") || a.contains("declin")) return "FAILURE";
         return "SUCCESS";
     }
 

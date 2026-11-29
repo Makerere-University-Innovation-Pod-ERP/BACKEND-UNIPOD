@@ -37,10 +37,12 @@ import org.unipod.unipoderpbackend.repository.review.ReviewAssignmentRepository;
 import org.unipod.unipoderpbackend.repository.review.ReviewRepository;
 import org.unipod.unipoderpbackend.repository.review.ReviewSettingsRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionDocumentRepository;
+import org.unipod.unipoderpbackend.repository.submission.CaseStageHistoryRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
 import org.unipod.unipoderpbackend.service.review.ReviewCommandService;
-import org.unipod.unipoderpbackend.service.review.ReviewPanelQueryService;
 import org.unipod.unipoderpbackend.service.submission.RefinementRequestService;
+import org.unipod.unipoderpbackend.dto.submission.OutcomeUpdateRequest;
+import org.unipod.unipoderpbackend.service.submission.CaseFileService;
 import org.unipod.unipoderpbackend.service.submission.SubmissionService;
 
 @Service
@@ -56,20 +58,35 @@ public class CoordinatorFrontendService {
     private final RefinementRequestRepository refinementRequests;
     private final RefinementRequestedChangeRepository refinementChanges;
     private final CaseRevisionRepository revisions;
+    private final CaseStageHistoryRepository caseStageHistory;
     private final ApiUserRepository users;
     private final ReviewCommandService reviewCommands;
-    private final ReviewPanelQueryService reviewPanels;
     private final RefinementRequestService refinementService;
     private final SubmissionService submissionService;
+    private final CaseFileService caseFileService;
     private final Clock clock;
 
-    public CoordinatorFrontendService(SubmissionRepository submissions, SubmissionDocumentRepository documents, ReviewSettingsRepository reviewSettings, ReviewAssignmentRepository reviewAssignments, ReviewRepository reviews, RefinementRequestRepository refinementRequests, RefinementRequestedChangeRepository refinementChanges, CaseRevisionRepository revisions, ApiUserRepository users, ReviewCommandService reviewCommands, ReviewPanelQueryService reviewPanels, RefinementRequestService refinementService, SubmissionService submissionService, Clock clock) {
-        this.submissions = submissions; this.documents = documents; this.reviewSettings = reviewSettings; this.reviewAssignments = reviewAssignments; this.reviews = reviews; this.refinementRequests = refinementRequests; this.refinementChanges = refinementChanges; this.revisions = revisions; this.users = users; this.reviewCommands = reviewCommands; this.reviewPanels = reviewPanels; this.refinementService = refinementService; this.submissionService = submissionService; this.clock = clock;
+    public CoordinatorFrontendService(SubmissionRepository submissions, SubmissionDocumentRepository documents, ReviewSettingsRepository reviewSettings, ReviewAssignmentRepository reviewAssignments, ReviewRepository reviews, RefinementRequestRepository refinementRequests, RefinementRequestedChangeRepository refinementChanges, CaseRevisionRepository revisions, CaseStageHistoryRepository caseStageHistory, ApiUserRepository users, ReviewCommandService reviewCommands, RefinementRequestService refinementService, SubmissionService submissionService, CaseFileService caseFileService, Clock clock) {
+        this.submissions = submissions;
+        this.documents = documents;
+        this.reviewSettings = reviewSettings;
+        this.reviewAssignments = reviewAssignments;
+        this.reviews = reviews;
+        this.refinementRequests = refinementRequests;
+        this.refinementChanges = refinementChanges;
+        this.revisions = revisions;
+        this.caseStageHistory = caseStageHistory;
+        this.users = users;
+        this.reviewCommands = reviewCommands;
+        this.refinementService = refinementService;
+        this.submissionService = submissionService;
+        this.caseFileService = caseFileService;
+        this.clock = clock;
     }
 
     @Transactional(readOnly = true)
     public BriefList briefs() {
-        var list = submissions.findAllByStageInOrderByUpdatedAtDesc(PIPELINE, PageRequest.of(0, 200)).getContent().stream().map(this::summary).toList();
+        var list = submissions.findAllByStageInOrderByUpdatedAtDescIdAsc(PIPELINE, PageRequest.of(0, 200)).getContent().stream().map(this::summary).toList();
         return new BriefList(list);
     }
 
@@ -112,21 +129,50 @@ public class CoordinatorFrontendService {
 
     @Transactional
     public Brief recordDecision(UUID id, RecordDecisionRequest req, Authentication auth) {
-        String outcome = clean(req == null ? null : req.outcome());
-        String note = clean(req == null ? null : req.note());
+        if (req == null) throw new InvalidSubmissionException("Request body is required.");
+        String outcome = clean(req.outcome());
+        String note = clean(req.note());
         if (outcome == null) throw new InvalidSubmissionException("outcome is required.");
-        switch (outcome.toLowerCase(Locale.ROOT)) {
-            case "confirmed", "approve", "approved" -> submissionService.confirmAsProject(id, new ConfirmProjectRequest(null, note == null ? "Confirmed by coordinator." : note), auth.getName());
-            case "closed", "rejected", "reject" -> submissionService.reject(id, new RejectSubmissionRequest(note == null ? "Closed by coordinator." : note), auth.getName());
-            case "needs_improvement", "improvement", "request_changes" -> submissionService.advance(id, SubmissionStage.IMPROVEMENT_REQUESTED, auth.getName());
-            default -> throw new InvalidSubmissionException("Unsupported outcome: " + outcome);
-        }
+        Submission s = getSubmission(id);
+        OutcomeUpdateRequest mapped = mapOutcomeRequest(outcome, note, clean(req.sectorId()), s);
+        caseFileService.saveOutcome(id, mapped, auth);
         return brief(id, auth);
+    }
+
+    private OutcomeUpdateRequest mapOutcomeRequest(String outcome, String note, String sectorId, Submission submission) {
+        String decision = switch (outcome.toLowerCase(Locale.ROOT)) {
+            case "confirmed", "approve", "approved" -> "CONFIRMED_AS_PROJECT";
+            case "closed", "rejected", "reject" -> "CLOSED_WITH_REASON";
+            case "needs_improvement", "improvement", "request_changes" -> "NEEDS_MORE_IMPROVEMENT";
+            default -> throw new InvalidSubmissionException("Unsupported outcome: " + outcome);
+        };
+        String safeNote = note == null ? defaultOutcomeNote(decision) : note;
+        UUID destination = null;
+        if ("CONFIRMED_AS_PROJECT".equals(decision)) {
+            String sector = sectorId != null ? sectorId : submission.getResponsibleSectorId() == null ? null : submission.getResponsibleSectorId().toString();
+            if (sector == null) throw new InvalidSubmissionException("A destination department is required to confirm a project.");
+            try { destination = UUID.fromString(sector); }
+            catch (IllegalArgumentException ex) { throw new InvalidSubmissionException("sectorId must be a valid UUID."); }
+        }
+        LocalDate dueDate = "NEEDS_MORE_IMPROVEMENT".equals(decision) ? LocalDate.now(clock.withZone(ZONE)).plusDays(7) : null;
+        List<String> requestedChanges = "NEEDS_MORE_IMPROVEMENT".equals(decision) ? List.of(safeNote) : null;
+        Long version = submission.getVersion();
+        if (version == null) throw new InvalidSubmissionException("Submission version is required.");
+        return new OutcomeUpdateRequest(decision, safeNote, destination, dueDate, requestedChanges, version);
+    }
+
+    private static String defaultOutcomeNote(String decision) {
+        return switch (decision) {
+            case "CONFIRMED_AS_PROJECT" -> "Confirmed by coordinator.";
+            case "CLOSED_WITH_REASON" -> "Closed by coordinator.";
+            case "NEEDS_MORE_IMPROVEMENT" -> "Improvements requested by coordinator.";
+            default -> "Coordinator decision recorded.";
+        };
     }
 
     @Transactional(readOnly = true)
     public ImprovementList improvements() {
-        var items = submissions.findAllByStageInOrderByUpdatedAtDesc(List.of(SubmissionStage.IMPROVEMENT_REQUESTED), PageRequest.of(0, 200)).getContent().stream().map(s -> {
+        var items = submissions.findAllByStageInOrderByUpdatedAtDescIdAsc(List.of(SubmissionStage.IMPROVEMENT_REQUESTED), PageRequest.of(0, 200)).getContent().stream().map(s -> {
             RefinementRequest rr = refinementRequests.findTopByBriefIdAndStatusOrderByCycleDesc(s.getId(), RefinementStatus.OPEN).orElse(null);
             return new ImprovementCase(s.getId().toString(), s.getCode(), nz(s.getTitle()), nz(s.getSubmitterName()), rr == null ? str(s.getUpdatedAt()) : str(rr.getRequestedAt()), rr == null || rr.getDueDate() == null ? null : rr.getDueDate().toString(), Math.max(1, s.getBriefVersion()), s.getStage().name());
         }).toList();
@@ -178,8 +224,21 @@ public class CoordinatorFrontendService {
 
     @Transactional
     public Brief recordVersion(UUID id, RecordVersionRequest req, Authentication auth) {
+        Submission s = getSubmission(id);
+        if (s.getStage() != SubmissionStage.IMPROVEMENT_REQUESTED) throw new InvalidSubmissionException("A new version can only be recorded while improvement is requested.");
         String summary = clean(req == null ? null : req.summaryOfChanges());
-        submissionService.reply(id, new org.unipod.unipoderpbackend.dto.submission.ReplySubmissionRequest(null, null, null, null, null, null, null, null, null, null, null, null, summary == null ? "Improved version submitted." : summary), auth.getName());
+        if (summary == null) throw new InvalidSubmissionException("summaryOfChanges is required.");
+        String addressed = req == null || req.addressedChanges() == null ? "" : req.addressedChanges().stream().filter(Objects::nonNull).map(String::trim).filter(x -> !x.isBlank()).distinct().collect(Collectors.joining("; "));
+        String response = addressed.isBlank() ? summary : summary + " Addressed: " + addressed;
+        if (response.length() > 2000) response = response.substring(0, 2000);
+        RefinementRequest open = refinementRequests.findTopByBriefIdAndStatusOrderByCycleDesc(id, RefinementStatus.OPEN).orElseThrow(() -> new InvalidSubmissionException("No open refinement request exists for this case."));
+        Instant now = clock.instant();
+        String actor = auth.getName();
+        refinementService.recordResponse(s, open, actor, response, now);
+        SubmissionStage previous = s.getStage();
+        s.reply(now);
+        caseStageHistory.save(new org.unipod.unipoderpbackend.model.submission.CaseStageHistory(UUID.randomUUID(), id, previous, s.getStage(), actor, response, now));
+        submissions.save(s);
         return brief(id, auth);
     }
 

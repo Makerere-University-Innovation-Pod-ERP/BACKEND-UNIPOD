@@ -110,7 +110,7 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
     Page<Submission> findAllByStageOrderBySubmittedAtDescIdAsc(SubmissionStage stage, Pageable pageable);
 
     @EntityGraph(attributePaths = "responsibleSector")
-    Page<Submission> findAllByStageInOrderByUpdatedAtDesc(Collection<SubmissionStage> stages, Pageable pageable);
+    Page<Submission> findAllByStageInOrderByUpdatedAtDescIdAsc(Collection<SubmissionStage> stages, Pageable pageable);
 
     /**
      * The missing-documents queue only lists briefs that actually have an open
@@ -188,3 +188,4 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
             Pageable pageable
     );
 }
+
