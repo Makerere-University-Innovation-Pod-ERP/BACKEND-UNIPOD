@@ -25,7 +25,7 @@ import org.unipod.unipoderpbackend.service.booking.TextileBookingCommandService;
 @RequestMapping("/textile/bookings")
 @Validated
 public class TextileBookingCommandController {
-    private static final String MANAGE_ROLES = "hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR')";
+    private static final String MANAGE_ROLES = "hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR', 'TEXTILE_DOMAIN_OWNER')";
 
     private final TextileBookingCommandService bookings;
     private final CurrentActor currentActor;

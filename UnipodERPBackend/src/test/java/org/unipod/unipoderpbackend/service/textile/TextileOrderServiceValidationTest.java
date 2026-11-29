@@ -14,6 +14,7 @@ import org.unipod.unipoderpbackend.exception.operations.InvalidOperationsRequest
 import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
 import org.unipod.unipoderpbackend.model.authorization.Actor;
 import org.unipod.unipoderpbackend.repository.equipment.MachineRepository;
+import org.unipod.unipoderpbackend.repository.finance.InvoicePaymentProofRepository;
 import org.unipod.unipoderpbackend.repository.finance.InvoiceRepository;
 import org.unipod.unipoderpbackend.repository.finance.PriceListItemRepository;
 import org.unipod.unipoderpbackend.repository.operations.DepartmentOrderRepository;
@@ -36,6 +37,7 @@ class TextileOrderServiceValidationTest {
                 mock(MachineRepository.class),
                 mock(PriceListItemRepository.class),
                 mock(InvoiceRepository.class),
+                mock(InvoicePaymentProofRepository.class),
                 mock(PriceListService.class),
                 mock(SectorService.class),
                 mock(DepartmentAccess.class),

@@ -5326,7 +5326,7 @@ paths:
     get:
       tags: [Textile]
       operationId: listTextileOrders
-      x-required-roles: [ADMINISTRATOR, INNOVATION_COORDINATOR, DEPARTMENT_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, INNOVATION_COORDINATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: List Textile orders
       description: Returns Textile orders to authorized staff.
       responses:
@@ -5343,7 +5343,7 @@ paths:
     post:
       tags: [Textile]
       operationId: createTextileOrder
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, RECEPTIONIST]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, RECEPTIONIST]
       summary: Create a Textile draft or submit an order
       description: |
         Multipart form with a JSON `order` part and optional JPG/PNG `photo` (maximum 15 MB). Submitted orders
@@ -5378,7 +5378,7 @@ paths:
     get:
       tags: [Textile]
       operationId: getTextileOrder
-      x-required-roles: [ADMINISTRATOR, INNOVATION_COORDINATOR, DEPARTMENT_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, INNOVATION_COORDINATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: Get a Textile order
       description: Authorized staff may read orders according to their role and department.
       parameters:
@@ -5404,7 +5404,7 @@ paths:
     put:
       tags: [Textile]
       operationId: updateTextileDraft
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, RECEPTIONIST]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, RECEPTIONIST]
       summary: Update and optionally submit an order
       description: Only the creating receptionist or an authorized Textile manager may update draft, returned, or details-requested orders.
       parameters:
@@ -5444,6 +5444,30 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags: [Textile]
+      operationId: deleteTextileDraft
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, RECEPTIONIST]
+      summary: Discard a Textile draft
+      description: Only draft orders can be discarded. Only the creating receptionist or an authorized Textile manager may discard a draft.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Draft discarded
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /textile/orders/{id}/photo:
     get:
       tags: [Textile]
