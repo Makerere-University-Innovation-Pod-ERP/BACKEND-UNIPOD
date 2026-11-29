@@ -9,6 +9,18 @@ public record ActivityFilter(
         String entityType,
         UUID entityId,
         LocalDate from,
-        LocalDate to
+        LocalDate to,
+        String q,
+        String outcome
 ) {
+    public ActivityFilter(
+            String actor,
+            String action,
+            String entityType,
+            UUID entityId,
+            LocalDate from,
+            LocalDate to
+    ) {
+        this(actor, action, entityType, entityId, from, to, null, null);
+    }
 }

@@ -109,6 +109,9 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
     @EntityGraph(attributePaths = "responsibleSector")
     Page<Submission> findAllByStageOrderBySubmittedAtDescIdAsc(SubmissionStage stage, Pageable pageable);
 
+    @EntityGraph(attributePaths = "responsibleSector")
+    Page<Submission> findAllByStageInOrderByUpdatedAtDescIdAsc(Collection<SubmissionStage> stages, Pageable pageable);
+
     /**
      * The missing-documents queue only lists briefs that actually have an open
      * item, so a note-only information request does not appear as an empty row.
@@ -185,3 +188,4 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
             Pageable pageable
     );
 }
+
