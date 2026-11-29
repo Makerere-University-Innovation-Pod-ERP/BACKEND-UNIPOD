@@ -5790,6 +5790,37 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
   /operations/partners/{id}:
+    get:
+      tags:
+      - Partners
+      operationId: getPartner
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - INNOVATION_COORDINATOR
+      - RECEPTIONIST
+      - FACT_FINDING_OFFICER
+      - REVIEWER
+      - SECTOR_OFFICER
+      - IP_LIAISON
+      - FINANCE_OFFICER
+      - OBSERVER
+      summary: Get a partner by id
+      parameters:
+      - $ref: '#/components/parameters/PartnerId'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Partner'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
     patch:
       tags:
       - Partners
