@@ -11083,11 +11083,11 @@ paths:
           type: string
           format: uuid
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/ReceptionCommentRequest'
       responses:
         '200':
           description: OK
@@ -11095,6 +11095,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReceptionBrief'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
   /reception/briefs/{id}/missing-info:
     post:
       tags:
@@ -11109,11 +11111,11 @@ paths:
           type: string
           format: uuid
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/ReceptionMissingInfoRequest'
       responses:
         '200':
           description: OK
@@ -11121,6 +11123,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReceptionBrief'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
   /reception/briefs/{id}/forward:
     post:
       tags:
@@ -11135,11 +11139,11 @@ paths:
           type: string
           format: uuid
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/ReceptionForwardRequest'
       responses:
         '200':
           description: OK
@@ -11147,6 +11151,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReceptionBrief'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
   /reception/walk-in-accounts:
     post:
       tags:
@@ -11154,11 +11160,11 @@ paths:
       operationId: postReceptionWalkInAccount
       x-required-roles: *id001
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/ReceptionWalkInAccountRequest'
       responses:
         '200':
           description: OK
@@ -11166,6 +11172,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReceptionWalkInAccountResponse'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
   /coordinator/briefs:
     get:
       tags:
@@ -11263,11 +11271,11 @@ paths:
           type: string
           format: uuid
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/CoordinatorRecordDecisionRequest'
       responses:
         '200':
           description: OK
@@ -11275,6 +11283,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CoordinatorBrief'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
   /coordinator/briefs/{id}/changes:
     get:
       tags:
@@ -11308,11 +11318,11 @@ paths:
           type: string
           format: uuid
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/CoordinatorChangeRequest'
       responses:
         '200':
           description: OK
@@ -11320,6 +11330,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CoordinatorBrief'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
   /coordinator/briefs/{id}/versions:
     get:
       tags:
@@ -11353,11 +11365,11 @@ paths:
           type: string
           format: uuid
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/CoordinatorRecordVersionRequest'
       responses:
         '200':
           description: OK
@@ -11365,6 +11377,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CoordinatorBrief'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
   /coordinator/briefs/{id}/reviewers:
     post:
       tags:
@@ -11379,11 +11393,11 @@ paths:
           type: string
           format: uuid
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/CoordinatorAssignReviewersRequest'
       responses:
         '200':
           description: OK
@@ -11391,6 +11405,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CoordinatorBrief'
+        '400':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     bearerAuth:
@@ -20048,6 +20064,57 @@ components:
           type: string
         name:
           type: string
+    ReceptionCommentRequest:
+      type: object
+      required: [note]
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 2000
+    ReceptionMissingInfoRequest:
+      type: object
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 255
+        note:
+          type: string
+          maxLength: 2000
+        dueDate:
+          type: string
+          maxLength: 64
+    ReceptionForwardRequest:
+      type: object
+      properties:
+        departmentId:
+          type: string
+          format: uuid
+        checkedItemIds:
+          type: array
+          items:
+            type: string
+        comment:
+          type: string
+          maxLength: 1000
+    ReceptionWalkInAccountRequest:
+      type: object
+      required: [email]
+      properties:
+        type:
+          type: string
+          pattern: (?i)^(student|public|organisation)$
+        fullName:
+          type: string
+          maxLength: 200
+        email:
+          type: string
+          format: email
+          maxLength: 254
     ReceptionWalkInAccountResponse:
       type: object
       properties:
@@ -20073,6 +20140,59 @@ components:
           type: array
           items:
             type: object
+    CoordinatorAssignReviewersRequest:
+      type: object
+      required: [reviewerIds]
+      properties:
+        reviewerIds:
+          type: array
+          minItems: 1
+          items:
+            type: string
+        mode:
+          type: string
+        requiredReviews:
+          type: integer
+        dueDate:
+          type: string
+    CoordinatorRecordDecisionRequest:
+      type: object
+      required: [outcome]
+      properties:
+        outcome:
+          type: string
+        note:
+          type: string
+          maxLength: 1000
+        sectorId:
+          type: string
+          format: uuid
+    CoordinatorChangeRequest:
+      type: object
+      properties:
+        requestedChanges:
+          type: array
+          items:
+            type: string
+            maxLength: 255
+        note:
+          type: string
+          maxLength: 2000
+        dueDate:
+          type: string
+    CoordinatorRecordVersionRequest:
+      type: object
+      required: [summaryOfChanges]
+      properties:
+        summaryOfChanges:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        addressedChanges:
+          type: array
+          items:
+            type: string
+            maxLength: 255
   responses:
     ValidationFailed:
       description: One or more request values are invalid. The body lists each field in `errors`.
