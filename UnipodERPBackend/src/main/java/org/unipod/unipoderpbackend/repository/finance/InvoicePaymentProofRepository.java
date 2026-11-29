@@ -14,16 +14,11 @@ public interface InvoicePaymentProofRepository extends JpaRepository<InvoicePaym
 
     Optional<InvoicePaymentProof> findByIdAndInvoiceId(UUID id, UUID invoiceId);
 
-    @Query("""
-            select p from InvoicePaymentProof p
-            where p.invoiceId in :invoiceIds
-              and p.uploadedAt = (
-                select max(p2.uploadedAt) from InvoicePaymentProof p2 where p2.invoiceId = p.invoiceId
-              )
-              and p.id = (
-                select max(p3.id) from InvoicePaymentProof p3
-                where p3.invoiceId = p.invoiceId and p3.uploadedAt = p.uploadedAt
-              )
-            """)
+    @Query(value = """
+            select distinct on (p.invoice_id) p.*
+            from invoice_payment_proofs p
+            where p.invoice_id in (:invoiceIds)
+            order by p.invoice_id, p.uploaded_at desc, p.id desc
+            """, nativeQuery = true)
     List<InvoicePaymentProof> findLatestByInvoiceIds(@Param("invoiceIds") Collection<UUID> invoiceIds);
 }

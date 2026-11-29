@@ -7300,7 +7300,7 @@ paths:
     get:
       tags: [Media]
       operationId: getMediaBoardOverview
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: Media board data
       description: |
         The media screen's four counts and the cards they count. The counts are computed from the same list, so a
@@ -7321,7 +7321,7 @@ paths:
     get:
       tags: [Media]
       operationId: listMediaBoardRequests
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: Media board cards
       description: |
         Every open media request, newest activity first, in the shape of the frontend's `mediaRequestSchema`.
@@ -7892,7 +7892,7 @@ paths:
     get:
       tags: [Telecoms]
       operationId: getLabCalendar
-      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
+      x-required-roles: [ADMINISTRATOR, DEPARTMENT_COORDINATOR, TEXTILE_DOMAIN_OWNER, INNOVATION_COORDINATOR, RECEPTIONIST, FACT_FINDING_OFFICER, REVIEWER, SECTOR_OFFICER, IP_LIAISON, FINANCE_OFFICER, OBSERVER]
       summary: Telecoms lab calendar
       description: |
         Confirmed lab bookings that overlap the dates, soonest first, and the lab's weekly classes derived from
