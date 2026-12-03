@@ -49,10 +49,10 @@ import org.yaml.snakeyaml.Yaml;
  * equal to the code: the operations with their roles and error codes, the enums, and the fields of every schema.
  */
 class DepartmentOpenApiContractTest {
-    private static final Set<String> READ = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR",
+    private static final Set<String> READ = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "TEXTILE_DOMAIN_OWNER",
             "INNOVATION_COORDINATOR", "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER",
             "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER");
-    private static final Set<String> MANAGE = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR");
+    private static final Set<String> MANAGE = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "TEXTILE_DOMAIN_OWNER");
     private static final Set<String> WRITE_ERRORS = Set.of("400", "401", "403", "404", "409", "422");
 
     private static Map<String, Object> spec;
@@ -103,7 +103,7 @@ class DepartmentOpenApiContractTest {
     @Test
     @SuppressWarnings("unchecked")
     void documentsTextileOrderPermissionsAndPriceQuantityLimit() {
-        Set<String> creators = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "RECEPTIONIST");
+        Set<String> creators = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "TEXTILE_DOMAIN_OWNER", "RECEPTIONIST");
         assertOperation("/textile/orders", "get", "listTextileOrders", "Textile", READ,
                 Set.of("200", "401", "403"));
         assertOperation("/textile/orders", "post", "createTextileOrder", "Textile", creators,

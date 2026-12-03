@@ -11190,6 +11190,10 @@ paths:
       - Reception
       operationId: postReceptionWalkInAccount
       x-required-roles: *id001
+      description: Finds an existing submitter by email, or creates a minimal
+        SUBMITTER account and password-setup notification. The returned
+        `submitterId` is the account email used when creating the assisted
+        submission.
       requestBody:
         required: true
         content:
@@ -11198,7 +11202,8 @@ paths:
               $ref: '#/components/schemas/ReceptionWalkInAccountRequest'
       responses:
         '200':
-          description: OK
+          description: Existing account found or minimal account created;
+            `existing` reports which.
           content:
             application/json:
               schema:
@@ -20134,6 +20139,8 @@ components:
           maxLength: 1000
     ReceptionWalkInAccountRequest:
       type: object
+      description: Identifies a walk-in submitter. `fullName` is required when
+        the email does not belong to an existing account.
       required: [email]
       properties:
         type:
@@ -20151,6 +20158,8 @@ components:
       properties:
         submitterId:
           type: string
+          description: Submitter identity to pass when creating the submission;
+            this is the account email.
         fullName:
           type: string
         email:

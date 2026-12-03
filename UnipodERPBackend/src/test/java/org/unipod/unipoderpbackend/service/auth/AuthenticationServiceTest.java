@@ -162,6 +162,18 @@ class AuthenticationServiceTest {
     }
 
     @Test
+    void createAssistedSubmitterStoresTheProvidedFullName() {
+        when(users.existsByEmailIgnoreCase("walkin@example.test")).thenReturn(false);
+        when(users.saveAndFlush(any(ApiUser.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        authentication.createAssistedSubmitter("walkin@example.test", " Walk-in Person ");
+
+        verify(users).saveAndFlush(argThat(user ->
+                "Walk-in Person".equals(user.getFullName())
+        ));
+    }
+
+    @Test
     void createAssistedSubmitterReusesExistingAccountWithoutExposingAPassword() {
         when(users.existsByEmailIgnoreCase("walkin@example.test")).thenReturn(true);
 
