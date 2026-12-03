@@ -126,6 +126,11 @@ public class AuthenticationService {
      */
     @Transactional
     public AssistedAccount createAssistedSubmitter(String email) {
+        return createAssistedSubmitter(email, null);
+    }
+
+    @Transactional
+    public AssistedAccount createAssistedSubmitter(String email, String fullName) {
         String normalizedEmail = normalizeEmail(email);
         if (users.existsByEmailIgnoreCase(normalizedEmail)) {
             return new AssistedAccount(normalizedEmail, false, null, null, null);
@@ -139,6 +144,7 @@ public class AuthenticationService {
                 passwordEncoder.encode(temporaryPassword),
                 ApiUserRole.SUBMITTER,
                 true,
+                fullName,
                 now
         );
         String setupToken = passwordSetupToken();

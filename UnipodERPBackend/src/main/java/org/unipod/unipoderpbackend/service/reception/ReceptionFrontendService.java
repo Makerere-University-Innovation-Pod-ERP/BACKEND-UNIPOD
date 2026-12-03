@@ -23,6 +23,7 @@ import org.unipod.unipoderpbackend.dto.submission.ReceptionCheckUpdateRequest;
 import org.unipod.unipoderpbackend.dto.submission.RequestInformationRequest;
 import org.unipod.unipoderpbackend.exception.submission.InvalidSubmissionException;
 import org.unipod.unipoderpbackend.exception.submission.SubmissionNotFoundException;
+import org.unipod.unipoderpbackend.model.auth.ApiUser;
 import org.unipod.unipoderpbackend.model.auth.UserProfile;
 import org.unipod.unipoderpbackend.model.sector.Sector;
 import org.unipod.unipoderpbackend.model.submission.MissingItem;
@@ -40,6 +41,7 @@ import org.unipod.unipoderpbackend.repository.submission.CaseStageHistoryReposit
 import org.unipod.unipoderpbackend.repository.submission.MissingItemRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionDocumentRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
+import org.unipod.unipoderpbackend.service.auth.AuthenticationService;
 import org.unipod.unipoderpbackend.service.submission.ReceptionChecklistService;
 import org.unipod.unipoderpbackend.service.submission.SubmissionService;
 import org.unipod.unipoderpbackend.service.submission.SubmissionVisibility;
@@ -56,9 +58,10 @@ public class ReceptionFrontendService {
     private final SectorRepository sectors;
     private final ApiUserRepository users;
     private final UserProfileRepository profiles;
+    private final AuthenticationService authentication;
     private final Clock clock;
 
-    public ReceptionFrontendService(SubmissionRepository submissions, SubmissionDocumentRepository documents, MissingItemRepository missingItems, CaseStageHistoryRepository history, ReceptionChecklistService checklistService, SubmissionService submissionService, SectorRepository sectors, ApiUserRepository users, UserProfileRepository profiles, Clock clock) {
+    public ReceptionFrontendService(SubmissionRepository submissions, SubmissionDocumentRepository documents, MissingItemRepository missingItems, CaseStageHistoryRepository history, ReceptionChecklistService checklistService, SubmissionService submissionService, SectorRepository sectors, ApiUserRepository users, UserProfileRepository profiles, AuthenticationService authentication, Clock clock) {
         this.submissions = submissions;
         this.documents = documents;
         this.missingItems = missingItems;
@@ -68,6 +71,7 @@ public class ReceptionFrontendService {
         this.sectors = sectors;
         this.users = users;
         this.profiles = profiles;
+        this.authentication = authentication;
         this.clock = clock;
     }
 
@@ -158,13 +162,31 @@ public class ReceptionFrontendService {
         if (fullName != null && fullName.length() > 200) throw new InvalidSubmissionException("fullName must be at most 200 characters.");
         var existingUser = users.findByEmailIgnoreCase(email);
         if (existingUser.isPresent()) {
-            var u = existingUser.get();
-            UserProfile p = profiles.findById(u.getId()).orElse(null);
-            String name = p == null || clean(p.getFullName()) == null ? (fullName == null ? email : fullName) : p.getFullName();
-            String t = p == null || p.getAccountKind() == null ? defaultType(type) : mapAccountKind(p.getAccountKind().name());
-            return new ReceptionWalkInAccountResponse(u.getId().toString(), name, u.getEmail(), t, true);
+            return walkInAccountResponse(existingUser.get(), fullName, type, true);
         }
-        throw new InvalidSubmissionException("No account found for this email. Create the user account before recording a walk-in submission.");
+        if (fullName == null) throw new InvalidSubmissionException("fullName is required when creating a walk-in account.");
+        AuthenticationService.AssistedAccount created = authentication.createAssistedSubmitter(email, fullName);
+        var user = users.findByEmailIgnoreCase(created.email())
+                .orElseThrow(() -> new InvalidSubmissionException("The walk-in account could not be created."));
+        return walkInAccountResponse(user, fullName, type, !created.created());
+    }
+
+    private ReceptionWalkInAccountResponse walkInAccountResponse(
+            ApiUser user,
+            String fullName,
+            String type,
+            boolean existing
+    ) {
+        UserProfile profile = profiles.findById(user.getId()).orElse(null);
+        String name = profile == null || clean(profile.getFullName()) == null
+                ? (clean(user.getFullName()) == null
+                        ? (fullName == null ? user.getEmail() : fullName)
+                        : user.getFullName())
+                : profile.getFullName();
+        String resolvedType = profile == null || profile.getAccountKind() == null
+                ? defaultType(type)
+                : mapAccountKind(profile.getAccountKind().name());
+        return new ReceptionWalkInAccountResponse(user.getEmail(), name, user.getEmail(), resolvedType, existing);
     }
 
     private List<ReceptionBriefSummaryResponse> listActive(String q, Authentication auth) {
