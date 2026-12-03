@@ -699,6 +699,15 @@ both bootstrap variables together as deployment secrets; later restarts will not
 replace existing credentials. If either value is missing, no administrator is
 created and the API remains protected.
 
+### Administrator sign-in
+
+The bootstrap Administrator account is configured with
+`BOOTSTRAP_ADMIN_EMAIL=alvin69david@gmial.com` and a password supplied only
+through the deployment secret `BOOTSTRAP_ADMIN_PASSWORD`. Sign in through the
+frontend sign-in page or `POST /api/auth/login` with that email and password.
+The password is never stored in this repository; retrieve it from the backend
+deployment environment.
+
 The API signs tokens with HS256 and validates issuer and audience. Public
 routes include health checks, the documented authentication flows (including
 passkey assertion), and `GET /services/catalogue`; other application routes
