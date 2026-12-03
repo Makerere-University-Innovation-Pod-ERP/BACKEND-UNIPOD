@@ -11189,11 +11189,13 @@ paths:
       tags:
       - Reception
       operationId: postReceptionWalkInAccount
+      summary: Find or create a walk-in submitter account
       x-required-roles: *id001
       description: Finds an existing submitter by email, or creates a minimal
         SUBMITTER account and password-setup notification. The returned
         `submitterId` is the account email used when creating the assisted
-        submission.
+        submission. A request with an unknown email omits `fullName` returns
+        `422`; an unknown `type` also returns `422` with field errors.
       requestBody:
         required: true
         content:
@@ -11208,7 +11210,23 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ReceptionWalkInAccountResponse'
+              example:
+                submitterId: jane.doe@example.com
+                fullName: Jane Doe
+                email: jane.doe@example.com
+                type: public
+                existing: false
         '400':
+          description: The JSON body is malformed or contains an unknown field.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
           $ref: '#/components/responses/ValidationFailed'
   /coordinator/briefs:
     get:
@@ -20155,6 +20173,7 @@ components:
           maxLength: 254
     ReceptionWalkInAccountResponse:
       type: object
+      required: [submitterId, fullName, email, type, existing]
       properties:
         submitterId:
           type: string
@@ -20162,12 +20181,20 @@ components:
             this is the account email.
         fullName:
           type: string
+          description: Profile name when available, otherwise the account full
+            name or the supplied walk-in name.
         email:
           type: string
+          description: Normalized account email.
         type:
           type: string
+          enum: [student, public, organisation]
+          description: Existing profile account kind, or the supplied/default
+            walk-in account type.
         existing:
           type: boolean
+          description: True when the email already belonged to an account;
+            false when this request created the account.
     CoordinatorBrief:
       type: object
       properties:
