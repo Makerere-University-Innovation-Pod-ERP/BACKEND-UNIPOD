@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import org.unipod.unipoderpbackend.model.training.TrainingParticipant;
 
 public interface TrainingParticipantRepository extends JpaRepository<TrainingParticipant, UUID> {
+    Optional<TrainingParticipant> findByInvoiceId(UUID invoiceId);
     @Query("""
             select p from TrainingParticipant p
             where p.sessionId in :sessionIds

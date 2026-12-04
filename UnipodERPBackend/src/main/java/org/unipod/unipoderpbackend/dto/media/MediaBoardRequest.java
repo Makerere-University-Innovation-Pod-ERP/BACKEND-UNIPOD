@@ -18,10 +18,15 @@ public record MediaBoardRequest(
         String assignee,
         MediaBoardStatus status,
         @JsonInclude(JsonInclude.Include.NON_NULL) OffsetDateTime date,
-        @JsonInclude(JsonInclude.Include.NON_NULL) String description) {
+        @JsonInclude(JsonInclude.Include.NON_NULL) String description,
+        Payment payment) {
+
+    public record Payment(String status) {
+    }
 
     /** @param studioName the name of the request's studio facility, or null when none is set */
-    public static MediaBoardRequest from(MediaRequest request, String studioName, ZoneId zone) {
+    public static MediaBoardRequest from(
+            MediaRequest request, String studioName, String paymentStatus, ZoneId zone) {
         return new MediaBoardRequest(
                 request.getId().toString(),
                 request.getTitle(),
@@ -29,6 +34,7 @@ public record MediaBoardRequest(
                 request.getAssignee() == null ? "" : request.getAssignee(),
                 MediaBoardStatus.shown(request.getStatus()).orElseThrow(),
                 request.getScheduledAt() == null ? null : request.getScheduledAt().atZone(zone).toOffsetDateTime(),
-                request.getDescription());
+                request.getDescription(),
+                new Payment(paymentStatus));
     }
 }

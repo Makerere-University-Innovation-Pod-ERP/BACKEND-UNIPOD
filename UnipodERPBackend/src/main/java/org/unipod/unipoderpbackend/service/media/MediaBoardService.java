@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.dto.media.MediaBoardRequest;
 import org.unipod.unipoderpbackend.dto.media.UpdateMediaDetailsRequest;
+import org.unipod.unipoderpbackend.exception.media.MediaConflictException;
 import org.unipod.unipoderpbackend.exception.media.MediaNotFoundException;
 import org.unipod.unipoderpbackend.exception.operations.InvalidOperationsRequestException;
 import org.unipod.unipoderpbackend.model.audit.AuditEvent;
@@ -42,24 +43,31 @@ public class MediaBoardService {
     private final AuditService audit;
     private final NotificationService notifications;
     private final Clock clock;
+    private final MediaPaymentStatusResolver paymentStatus;
 
     public MediaBoardService(
             MediaRequestRepository requests,
             DepartmentAccess access,
             AuditService audit,
             NotificationService notifications,
-            Clock clock) {
+            Clock clock,
+            MediaPaymentStatusResolver paymentStatus) {
         this.requests = requests;
         this.access = access;
         this.audit = audit;
         this.notifications = notifications;
         this.clock = clock;
+        this.paymentStatus = paymentStatus;
     }
 
     @Transactional
     public MediaBoardRequest changeStatus(UUID id, MediaBoardStatus target, Actor actor) {
         access.requireManage(actor, DepartmentCode.MULTIMEDIA);
         MediaRequest request = lock(id);
+        if (target == MediaBoardStatus.SCHEDULED && !paymentStatus.isConfirmed(request)) {
+            throw new MediaConflictException(
+                    "A request can only be scheduled once Finance confirms payment.");
+        }
         String before = request.getStatus();
         request.moveTo(target, actor.email(), clock.instant());
         requests.saveAndFlush(request);
@@ -111,7 +119,7 @@ public class MediaBoardService {
         String studio = request.getStudioId() == null
                 ? null
                 : requests.findStudioName(request.getStudioId()).orElse(null);
-        return MediaBoardRequest.from(request, studio, clock.getZone());
+        return MediaBoardRequest.from(request, studio, paymentStatus.status(request), clock.getZone());
     }
 
     // Same message the submitter gets when staff deliver through the submitter-facing endpoint.

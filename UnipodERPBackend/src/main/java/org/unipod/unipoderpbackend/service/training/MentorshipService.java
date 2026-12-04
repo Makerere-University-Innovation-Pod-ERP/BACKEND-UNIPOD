@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.dto.training.CreateFollowUpRequest;
@@ -46,6 +47,12 @@ public class MentorshipService {
                 request.focus(),
                 request.priority(),
                 request.notes(),
+                "MULTIMEDIA",
+                request.programName(),
+                request.cohort(),
+                request.outcome(),
+                request.nextSteps(),
+                request.progressPercent() == null ? 0 : request.progressPercent(),
                 clock.instant());
         followUps.saveAndFlush(followUp);
         audit.log(AuditEvent.created(
@@ -62,12 +69,22 @@ public class MentorshipService {
     @Transactional
     public FollowUpResponse update(UUID id, UpdateFollowUpRequest request, Actor actor) {
         MentorshipFollowUp followUp = followUps.findById(id).orElseThrow(TrainingNotFoundException::followUp);
+        requireMultimediaScope(actor, followUp);
         if (request.version() != null && request.version() != followUp.getVersion()) {
             throw staleFollowUp();
         }
         String before = followUp.getStatus().name();
-        boolean notesChanged = request.notes() != null && !request.notes().strip().equals(followUp.getNotes());
-        followUp.update(request.status(), request.notes(), clock.instant());
+        boolean detailsChanged = request.notes() != null && !request.notes().strip().equals(followUp.getNotes())
+                || request.outcome() != null
+                || request.nextSteps() != null
+                || request.progressPercent() != null;
+        followUp.update(
+                request.status(),
+                request.notes(),
+                request.outcome(),
+                request.nextSteps(),
+                request.progressPercent(),
+                clock.instant());
         try {
             followUps.saveAndFlush(followUp);
         } catch (ObjectOptimisticLockingFailureException concurrentEdit) {
@@ -79,8 +96,15 @@ public class MentorshipService {
                 FOLLOW_UP_ENTITY,
                 id,
                 Map.of("status", before),
-                Map.of("status", followUp.getStatus().name(), "notesChanged", notesChanged)));
+                Map.of("status", followUp.getStatus().name(), "detailsChanged", detailsChanged)));
         return FollowUpResponse.from(followUp);
+    }
+
+    private static void requireMultimediaScope(Actor actor, MentorshipFollowUp followUp) {
+        if (actor.role() == org.unipod.unipoderpbackend.model.auth.ApiUserRole.MULTIMEDIA_OFFICER
+                && !"MULTIMEDIA".equals(followUp.getDepartmentCode())) {
+            throw new AccessDeniedException("The Multimedia Officer can only access Multimedia follow-ups.");
+        }
     }
 
     private static TrainingConflictException staleFollowUp() {

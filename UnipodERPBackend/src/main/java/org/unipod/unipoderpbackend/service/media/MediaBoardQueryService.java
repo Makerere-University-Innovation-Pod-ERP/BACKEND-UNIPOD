@@ -15,16 +15,20 @@ import org.unipod.unipoderpbackend.repository.operations.MediaRequestRepository;
 public class MediaBoardQueryService {
     private final MediaRequestRepository requests;
     private final Clock clock;
+    private final MediaPaymentStatusResolver paymentStatus;
 
-    public MediaBoardQueryService(MediaRequestRepository requests, Clock clock) {
+    public MediaBoardQueryService(
+            MediaRequestRepository requests, Clock clock, MediaPaymentStatusResolver paymentStatus) {
         this.requests = requests;
         this.clock = clock;
+        this.paymentStatus = paymentStatus;
     }
 
     @Transactional(readOnly = true)
     public List<MediaBoardRequest> requests() {
         return requests.findBoard().stream()
-                .map(row -> MediaBoardRequest.from(row.getRequest(), row.getStudio(), clock.getZone()))
+                .map(row -> MediaBoardRequest.from(
+                        row.getRequest(), row.getStudio(), paymentStatus.status(row.getRequest()), clock.getZone()))
                 .toList();
     }
 

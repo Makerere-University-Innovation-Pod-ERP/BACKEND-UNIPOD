@@ -44,6 +44,7 @@ public interface MediaRequestRepository extends JpaRepository<MediaRequest, UUID
     List<MediaRequest> findAllByBriefIdOrderByUpdatedAtDesc(UUID briefId);
     List<MediaRequest> findAllByBriefIdAndStatusOrderByUpdatedAtDesc(UUID briefId, String status);
     boolean existsByBriefIdAndIdNotAndStatusNotIn(UUID briefId, UUID id, Collection<String> statuses);
+    boolean existsByBriefId(UUID briefId);
     List<MediaRequest> findAllBySubmitterIdOrderByUpdatedAtDesc(String submitterId);
     List<MediaRequest> findAllBySubmitterIdAndStatusOrderByUpdatedAtDesc(String submitterId, String status);
     List<MediaRequest> findAllBySubmitterIdAndBriefIdOrderByUpdatedAtDesc(String submitterId, UUID briefId);

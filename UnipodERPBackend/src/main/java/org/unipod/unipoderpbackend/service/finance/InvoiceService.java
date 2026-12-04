@@ -12,6 +12,7 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -37,6 +38,7 @@ import org.unipod.unipoderpbackend.model.finance.Invoice;
 import org.unipod.unipoderpbackend.model.finance.InvoicePaymentProof;
 import org.unipod.unipoderpbackend.model.finance.InvoiceReceipt;
 import org.unipod.unipoderpbackend.model.finance.InvoiceStatus;
+import org.unipod.unipoderpbackend.model.finance.InvoicePaymentVerifiedEvent;
 import org.unipod.unipoderpbackend.model.notification.NotificationEvent;
 import org.unipod.unipoderpbackend.model.notification.NotificationType;
 import org.unipod.unipoderpbackend.repository.auth.ApiUserRepository;
@@ -70,6 +72,7 @@ public class InvoiceService {
     private final Clock clock;
     private final long maxFileSize;
     private final TransactionTemplate transaction;
+    private final ApplicationEventPublisher events;
 
     public InvoiceService(
             InvoiceRepository invoices,
@@ -81,6 +84,7 @@ public class InvoiceService {
             AuditTrail auditTrail,
             Clock clock,
             PlatformTransactionManager transactionManager,
+            ApplicationEventPublisher events,
             @Value("${storage.s3.max-file-size}") long maxFileSize
     ) {
         if (maxFileSize <= 0) {
@@ -94,6 +98,7 @@ public class InvoiceService {
         this.notifications = notifications;
         this.auditTrail = auditTrail;
         this.clock = clock;
+        this.events = events;
         this.maxFileSize = maxFileSize;
         this.transaction = new TransactionTemplate(transactionManager);
     }
@@ -236,6 +241,8 @@ public class InvoiceService {
         invoice.paymentVerified(now);
         proofs.saveAndFlush(proof);
         invoices.saveAndFlush(invoice);
+        events.publishEvent(new InvoicePaymentVerifiedEvent(
+                invoice.getId(), invoice.getSourceType(), invoice.getSourceId()));
         notifyCustomer(invoice, NotificationType.PAYMENT_CONFIRMED,
                 "Payment confirmed for " + invoice.getNumber(),
                 "Your payment of UGX " + invoice.getAmount() + " has been confirmed.");

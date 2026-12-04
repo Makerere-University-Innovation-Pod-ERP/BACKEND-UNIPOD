@@ -21,7 +21,7 @@ public class MediaRequestController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','MULTIMEDIA_OFFICER')")
     public Map<String, Object> create(@RequestBody @Valid MediaRequestCreateRequest request, Authentication auth) {
         return media.create(request, auth.getName());
     }
@@ -42,13 +42,13 @@ public class MediaRequestController {
     }
 
     @PostMapping("/{id}/deliver")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','MULTIMEDIA_OFFICER')")
     public Map<String, Object> deliver(@PathVariable UUID id, @RequestBody @Valid MediaDeliverRequest request, Authentication auth) {
         return media.deliver(id, request, auth.getName());
     }
 
     @PostMapping("/{id}/complete")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','MULTIMEDIA_OFFICER')")
     public Map<String, Object> complete(@PathVariable UUID id, Authentication auth) {
         return media.complete(id, auth);
     }
@@ -59,6 +59,7 @@ public class MediaRequestController {
                 .anyMatch(role -> role.equals("ROLE_ADMINISTRATOR")
                         || role.equals("ROLE_INNOVATION_COORDINATOR")
                         || role.equals("ROLE_DEPARTMENT_COORDINATOR")
+                        || role.equals("ROLE_MULTIMEDIA_OFFICER")
                         || role.equals("ROLE_SECTOR_OFFICER")
                         || role.equals("ROLE_FINANCE_OFFICER"));
     }

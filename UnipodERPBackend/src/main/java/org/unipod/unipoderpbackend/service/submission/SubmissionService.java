@@ -16,6 +16,7 @@ import jakarta.mail.internet.AddressException;
 import jakarta.mail.internet.InternetAddress;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -60,6 +61,7 @@ import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionCategory;
 import org.unipod.unipoderpbackend.model.submission.SubmissionDocument;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
+import org.unipod.unipoderpbackend.model.submission.SubmissionForwardedEvent;
 import org.unipod.unipoderpbackend.model.improvement.RefinementRequest;
 import org.unipod.unipoderpbackend.repository.dashboard.PipelineMetricsRepository;
 import org.unipod.unipoderpbackend.repository.submission.CaseStageHistoryRepository;
@@ -110,6 +112,7 @@ public class SubmissionService {
     private final AuditTrail auditTrail;
     private final String receptionEmail;
     private final Clock clock;
+    private final ApplicationEventPublisher events;
 
     @Autowired
     public SubmissionService(
@@ -127,7 +130,8 @@ public class SubmissionService {
             AuditTrail auditTrail,
             @Value("${notifications.reception.email:}")
             String receptionEmail,
-            Clock clock
+            Clock clock,
+            ApplicationEventPublisher events
     ) {
         this.submissions = submissions;
         this.codeAliases = codeAliases;
@@ -143,6 +147,7 @@ public class SubmissionService {
         this.auditTrail = auditTrail;
         this.receptionEmail = receptionEmail;
         this.clock = clock;
+        this.events = events;
     }
 
     @Transactional
@@ -650,6 +655,7 @@ public class SubmissionService {
         }
         SubmissionStage previousStage = submission.getStage();
         submission.forward(sector, note, actor, now);
+        events.publishEvent(new SubmissionForwardedEvent(submission, sector, actor, now));
         stageHistory.save(new CaseStageHistory(
                 UUID.randomUUID(),
                 submission.getId(),

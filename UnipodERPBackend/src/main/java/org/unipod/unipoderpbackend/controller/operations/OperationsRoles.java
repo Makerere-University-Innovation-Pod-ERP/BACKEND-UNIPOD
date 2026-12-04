@@ -7,6 +7,10 @@ public final class OperationsRoles {
             + "'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'REVIEWER', "
             + "'SECTOR_OFFICER', 'IP_LIAISON', 'FINANCE_OFFICER', 'OBSERVER')";
 
+    public static final String MULTIMEDIA_READ = "hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR', "
+            + "'TEXTILE_DOMAIN_OWNER', 'MULTIMEDIA_OFFICER', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', "
+            + "'FACT_FINDING_OFFICER', 'REVIEWER', 'SECTOR_OFFICER', 'IP_LIAISON', 'FINANCE_OFFICER', 'OBSERVER')";
+
     private OperationsRoles() {
     }
 }

@@ -16,7 +16,12 @@ public record FollowUpResponse(
         FollowUpStatus status,
         String notes,
         FollowUpPriority priority,
-        long version) {
+        long version,
+        String programName,
+        String cohort,
+        String outcome,
+        String nextSteps,
+        int progressPercent) {
 
     public static FollowUpResponse from(MentorshipFollowUp followUp) {
         return new FollowUpResponse(
@@ -29,6 +34,11 @@ public record FollowUpResponse(
                 followUp.getStatus(),
                 followUp.getNotes(),
                 followUp.getPriority(),
-                followUp.getVersion());
+                followUp.getVersion(),
+                followUp.getProgramName(),
+                followUp.getCohort(),
+                followUp.getOutcome(),
+                followUp.getNextSteps(),
+                followUp.getProgressPercent());
     }
 }

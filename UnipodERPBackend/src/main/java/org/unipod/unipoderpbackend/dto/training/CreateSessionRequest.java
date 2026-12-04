@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.OffsetDateTime;
 import java.util.UUID;
+import org.unipod.unipoderpbackend.model.training.TrainingTrack;
 
 /**
  * The frontend sends {@code date} as the ISO start time. {@code departmentId}, {@code fee} and
@@ -22,5 +23,28 @@ public record CreateSessionRequest(
         @NotNull UUID departmentId,
         @Min(0) Integer fee,
         Boolean safetyCourse,
-        Boolean publish) {
+        Boolean publish,
+        @Min(0) Integer studentFee,
+        @Min(0) Integer publicFee,
+        TrainingTrack track,
+        @Size(max = 2000) String modules,
+        @Size(max = 200) String certificateTitle,
+        UUID facilityId) {
+
+    public CreateSessionRequest(
+            String title,
+            String facilitator,
+            OffsetDateTime date,
+            OffsetDateTime endsAt,
+            Integer capacity,
+            String venue,
+            String description,
+            UUID departmentId,
+            Integer fee,
+            Boolean safetyCourse,
+            Boolean publish
+    ) {
+        this(title, facilitator, date, endsAt, capacity, venue, description, departmentId, fee,
+                safetyCourse, publish, null, null, null, null, null, null);
+    }
 }

@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.UUID;
+import org.unipod.unipoderpbackend.model.auth.AccountKind;
 import org.unipod.unipoderpbackend.exception.training.InvalidTrainingException;
 import org.unipod.unipoderpbackend.exception.training.TrainingConflictException;
 
@@ -32,6 +33,16 @@ public class TrainingParticipant {
 
     @Column(name = "contact_email", length = 254)
     private String contactEmail;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "participant_type", nullable = false, length = 24)
+    private AccountKind participantType;
+
+    @Column(name = "fee_ugx", nullable = false)
+    private int fee;
+
+    @Column(name = "invoice_id")
+    private UUID invoiceId;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -79,6 +90,20 @@ public class TrainingParticipant {
             int sessionFee,
             Instant now
     ) {
+        this(id, sessionId, name, regNumber, department, contactEmail, AccountKind.PUBLIC, sessionFee, now);
+    }
+
+    public TrainingParticipant(
+            UUID id,
+            UUID sessionId,
+            String name,
+            String regNumber,
+            String department,
+            String contactEmail,
+            AccountKind participantType,
+            int sessionFee,
+            Instant now
+    ) {
         if (id == null || sessionId == null || now == null) {
             throw new InvalidTrainingException("A registration needs a session.");
         }
@@ -88,6 +113,8 @@ public class TrainingParticipant {
         this.regNumber = required(regNumber, "registration number");
         this.department = required(department, "department");
         this.contactEmail = contactEmail == null || contactEmail.isBlank() ? null : contactEmail.strip();
+        this.participantType = participantType == null ? AccountKind.PUBLIC : participantType;
+        this.fee = sessionFee;
         this.status = sessionFee > 0 ? RegistrationStatus.PENDING_PAYMENT : RegistrationStatus.CONFIRMED;
         this.attendance = AttendanceStatus.UNMARKED;
         this.passed = false;
@@ -178,6 +205,25 @@ public class TrainingParticipant {
 
     public String getContactEmail() {
         return contactEmail;
+    }
+
+    public AccountKind getParticipantType() {
+        return participantType;
+    }
+
+    public int getFee() {
+        return fee;
+    }
+
+    public UUID getInvoiceId() {
+        return invoiceId;
+    }
+
+    public void attachInvoice(UUID invoiceId) {
+        if (fee <= 0 || invoiceId == null) {
+            throw new InvalidTrainingException("A paid registration needs a valid invoice.");
+        }
+        this.invoiceId = invoiceId;
     }
 
     public RegistrationStatus getStatus() {

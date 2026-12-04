@@ -30,6 +30,12 @@ public class DepartmentAccess {
      * Enforces the department boundary for actions whose endpoint role gate also allows non-manager roles.
      */
     public void require(Actor actor, DepartmentCode department) {
+        if (actor.role() == ApiUserRole.MULTIMEDIA_OFFICER) {
+            if (department != DepartmentCode.MULTIMEDIA) {
+                throw new AccessDeniedException("The Multimedia Officer can only access the Multimedia department.");
+            }
+            return;
+        }
         if (actor.role() == ApiUserRole.TEXTILE_DOMAIN_OWNER) {
             if (department != DepartmentCode.TEXTILE || !departmentsOf(actor).contains(department)) {
                 throw new AccessDeniedException("Not a member of the " + department + " department.");
@@ -49,6 +55,12 @@ public class DepartmentAccess {
      */
     public void requireManage(Actor actor, DepartmentCode department) {
         if (actor.role() == ApiUserRole.ADMINISTRATOR) {
+            return;
+        }
+        if (actor.role() == ApiUserRole.MULTIMEDIA_OFFICER) {
+            if (department != DepartmentCode.MULTIMEDIA) {
+                throw new AccessDeniedException("The Multimedia Officer can only manage the Multimedia department.");
+            }
             return;
         }
         if (actor.role() == ApiUserRole.TEXTILE_DOMAIN_OWNER) {

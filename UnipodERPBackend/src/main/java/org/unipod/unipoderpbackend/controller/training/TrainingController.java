@@ -26,7 +26,11 @@ import org.unipod.unipoderpbackend.dto.training.RegisterParticipantRequest;
 import org.unipod.unipoderpbackend.dto.training.SessionResponse;
 import org.unipod.unipoderpbackend.dto.training.TrainingOverviewResponse;
 import org.unipod.unipoderpbackend.dto.training.UpdateFollowUpRequest;
+import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
+import org.unipod.unipoderpbackend.model.authorization.Actor;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.security.CurrentActor;
+import org.unipod.unipoderpbackend.service.operations.DepartmentAccess;
 import org.unipod.unipoderpbackend.service.training.MentorshipService;
 import org.unipod.unipoderpbackend.service.training.TrainingParticipantService;
 import org.unipod.unipoderpbackend.service.training.TrainingQueryService;
@@ -39,38 +43,52 @@ public class TrainingController {
     // Every role except SUBMITTER may read operations data (D-011); OBSERVER is read-only.
     private static final String READ_ROLES = "hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR', "
             + "'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'REVIEWER', "
-            + "'SECTOR_OFFICER', 'IP_LIAISON', 'FINANCE_OFFICER', 'OBSERVER')";
-    private static final String MANAGE_ROLES = "hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR')";
+            + "'SECTOR_OFFICER', 'IP_LIAISON', 'FINANCE_OFFICER', 'OBSERVER', 'MULTIMEDIA_OFFICER')";
+    private static final String MANAGE_ROLES = "hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR', 'MULTIMEDIA_OFFICER')";
 
     private final TrainingQueryService queries;
     private final TrainingSessionService sessions;
     private final TrainingParticipantService participants;
     private final MentorshipService mentorship;
     private final CurrentActor currentActor;
+    private final DepartmentAccess departmentAccess;
 
     public TrainingController(
             TrainingQueryService queries,
             TrainingSessionService sessions,
             TrainingParticipantService participants,
             MentorshipService mentorship,
-            CurrentActor currentActor) {
+            CurrentActor currentActor,
+            DepartmentAccess departmentAccess) {
         this.queries = queries;
         this.sessions = sessions;
         this.participants = participants;
         this.mentorship = mentorship;
         this.currentActor = currentActor;
+        this.departmentAccess = departmentAccess;
     }
 
     @GetMapping("/overview")
     @PreAuthorize(READ_ROLES)
-    public TrainingOverviewResponse overview(@RequestParam(required = false) UUID departmentId) {
-        return queries.overview(departmentId);
+    public TrainingOverviewResponse overview(
+            @RequestParam(required = false) UUID departmentId, Authentication authentication) {
+        Actor actor = currentActor.from(authentication);
+        if (actor.role() == ApiUserRole.MULTIMEDIA_OFFICER) {
+            UUID multimediaDepartment = departmentAccess.requireSector(DepartmentCode.MULTIMEDIA);
+            if (departmentId != null && !departmentId.equals(multimediaDepartment)) {
+                throw new org.springframework.security.access.AccessDeniedException(
+                        "The Multimedia Officer can only access the Multimedia department.");
+            }
+            departmentId = multimediaDepartment;
+        }
+        return queries.overview(departmentId, actor);
     }
 
     @GetMapping("/sessions/{id}")
     @PreAuthorize(READ_ROLES)
-    public SessionResponse session(@PathVariable UUID id) {
-        return queries.session(id);
+    public SessionResponse session(@PathVariable UUID id, Authentication authentication) {
+        Actor actor = currentActor.from(authentication);
+        return queries.session(id, actor);
     }
 
     @PostMapping("/sessions")

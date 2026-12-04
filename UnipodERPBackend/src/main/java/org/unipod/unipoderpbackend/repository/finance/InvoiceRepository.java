@@ -12,6 +12,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.unipod.unipoderpbackend.model.finance.Invoice;
 import org.unipod.unipoderpbackend.model.finance.InvoiceStatus;
+import org.unipod.unipoderpbackend.model.finance.InvoiceSourceType;
 
 public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
@@ -19,6 +20,9 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
     Optional<Invoice> findByIdForUpdate(@Param("id") UUID id);
 
     Optional<Invoice> findByIdAndCustomerEmailIgnoreCase(UUID id, String customerEmail);
+
+    Optional<Invoice> findFirstBySourceTypeAndSourceIdOrderByCreatedAtDesc(
+            InvoiceSourceType sourceType, String sourceId);
 
     Page<Invoice> findAllByCustomerEmailIgnoreCaseOrderByCreatedAtDescIdDesc(
             String customerEmail,
