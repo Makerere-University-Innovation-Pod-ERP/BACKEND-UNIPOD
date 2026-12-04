@@ -1,9 +1,11 @@
 package org.unipod.unipoderpbackend.service.training;
 
+import jakarta.persistence.EntityManager;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -29,14 +31,17 @@ public class TrainingInstructorAvailabilityService {
     private final TrainingInstructorAvailabilityRepository availability;
     private final DepartmentAccess departmentAccess;
     private final AuditService audit;
+    private final EntityManager entityManager;
 
     public TrainingInstructorAvailabilityService(
             TrainingInstructorAvailabilityRepository availability,
             DepartmentAccess departmentAccess,
-            AuditService audit) {
+            AuditService audit,
+            EntityManager entityManager) {
         this.availability = availability;
         this.departmentAccess = departmentAccess;
         this.audit = audit;
+        this.entityManager = entityManager;
     }
 
     @Transactional(readOnly = true)
@@ -56,6 +61,7 @@ public class TrainingInstructorAvailabilityService {
             throw new InvalidTrainingException("The availability end date cannot be before its start date.");
         }
         String facilitator = request.facilitator().strip();
+        lockAvailability(departmentId, facilitator, request.dayOfWeek());
         boolean overlaps = availability
                 .findByDepartmentIdAndFacilitatorIgnoreCaseAndActiveTrue(departmentId, facilitator)
                 .stream()
@@ -111,14 +117,19 @@ public class TrainingInstructorAvailabilityService {
 
     @Transactional(readOnly = true)
     public void requireAvailable(UUID departmentId, String facilitator, Instant startsAt, Instant endsAt) {
-        UUID multimediaId = departmentAccess.requireSector(DepartmentCode.MULTIMEDIA);
+        UUID multimediaId;
+        try {
+            multimediaId = departmentAccess.requireSector(DepartmentCode.MULTIMEDIA);
+        } catch (org.unipod.unipoderpbackend.exception.operations.DepartmentNotSetUpException ignored) {
+            return;
+        }
         if (!multimediaId.equals(departmentId)) {
             return;
         }
         LocalDate date = LocalDate.ofInstant(startsAt, KAMPALA);
         var start = startsAt.atZone(KAMPALA);
         var end = endsAt.atZone(KAMPALA);
-        if (!date.equals(LocalDate.ofInstant(endsAt.minusNanos(1), KAMPALA))) {
+        if (LocalDate.ofInstant(endsAt, KAMPALA).isAfter(date)) {
             throw new InvalidTrainingException("A training session must fit within one instructor availability day.");
         }
         List<TrainingInstructorAvailability> windows =
@@ -135,12 +146,20 @@ public class TrainingInstructorAvailabilityService {
         }
     }
 
+    private void lockAvailability(UUID departmentId, String facilitator, java.time.DayOfWeek dayOfWeek) {
+        String key = departmentId + ":" + facilitator.toLowerCase(Locale.ROOT) + ":" + dayOfWeek.name();
+        entityManager.createNativeQuery("select pg_advisory_xact_lock(hashtext(:key))")
+                .setParameter("key", "training-instructor-availability:" + key)
+                .getSingleResult();
+    }
+
     private UUID multimediaDepartment(Actor actor) {
         if (actor.role() != ApiUserRole.ADMINISTRATOR
                 && actor.role() != ApiUserRole.DEPARTMENT_COORDINATOR
                 && actor.role() != ApiUserRole.MULTIMEDIA_OFFICER) {
             throw new AccessDeniedException("Only Multimedia managers can manage instructor availability.");
         }
+        departmentAccess.requireManage(actor, DepartmentCode.MULTIMEDIA);
         return departmentAccess.requireSector(DepartmentCode.MULTIMEDIA);
     }
 

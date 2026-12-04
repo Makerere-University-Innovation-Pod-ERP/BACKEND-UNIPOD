@@ -119,7 +119,7 @@ class MediaBoardEditApiIntegrationTest {
     }
 
     @Test
-    void refusesSchedulingAnUnquotedBriefUntilItHasAQuoteOrVerifiedPayment() throws Exception {
+    void refusesSchedulingAnUnquotedBriefUntilFinanceVerifiesPayment() throws Exception {
         UUID id = MediaBoardTestData.request(jdbcTemplate, "Unquoted brief", "REQUESTED", NOW);
 
         mockMvc.perform(moveTo(id, "SCHEDULED", admin()))

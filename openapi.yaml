@@ -6165,6 +6165,96 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /operations/equipment/{id}/faults:
+    get:
+      tags:
+      - Equipment
+      operationId: listMultimediaEquipmentFaults
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - TEXTILE_DOMAIN_OWNER
+      - INNOVATION_COORDINATOR
+      - RECEPTIONIST
+      - FACT_FINDING_OFFICER
+      - REVIEWER
+      - SECTOR_OFFICER
+      - IP_LIAISON
+      - FINANCE_OFFICER
+      - OBSERVER
+      summary: Fault history for a multimedia equipment item
+      description: 'Returns the fault reports for one multimedia equipment item, newest first. Every role except SUBMITTER may read.
+
+        '
+      parameters:
+      - $ref: '#/components/parameters/EquipmentId'
+      responses:
+        '200':
+          description: The fault history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EquipmentFault'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /operations/equipment/faults/{faultId}:
+    patch:
+      tags:
+      - Equipment
+      operationId: updateMultimediaEquipmentRepair
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - TEXTILE_DOMAIN_OWNER
+      summary: Update the repair for a multimedia equipment fault
+      description: 'Updates the repair status, assignment, due date, cost, or resolution note for a multimedia equipment fault report.
+
+        Resolving the last open fault on a faulty item puts the equipment back in service. A department coordinator may act only
+
+        in a department they belong to; an administrator may act in all of them.
+
+        '
+      parameters:
+      - name: faultId
+        in: path
+        required: true
+        description: The fault report id
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEquipmentRepairRequest'
+      responses:
+        '200':
+          description: The updated fault report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EquipmentFault'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /telecoms/equipment/{id}/mark-working:
     post:
       tags:
@@ -10070,6 +10160,11 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: X-Accepted-Rules-Version
+        in: header
+        required: false
+        schema:
+          type: string
       requestBody:
         required: true
         content:
@@ -12479,7 +12574,7 @@ components:
         priceUgx:
           type: integer
           format: int64
-          minimum: 1
+          minimum: 0
         effectiveFrom:
           type: string
           format: date
@@ -12495,7 +12590,7 @@ components:
         priceUgx:
           type: integer
           format: int64
-          minimum: 1
+          minimum: 0
         effectiveFrom:
           type: string
           format: date
@@ -16980,6 +17075,89 @@ components:
         note:
           type: string
           maxLength: 2000
+    FaultRepairStatus:
+      type: string
+      enum:
+      - OPEN
+      - IN_REPAIR
+      - RESOLVED
+    UpdateEquipmentRepairRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      properties:
+        status:
+          $ref: '#/components/schemas/FaultRepairStatus'
+        assignedTo:
+          type: string
+          maxLength: 254
+        repairDueAt:
+          type: string
+          format: date-time
+        repairCostUgx:
+          type: integer
+          format: int64
+          minimum: 0
+        resolutionNote:
+          type: string
+          maxLength: 2000
+    EquipmentFault:
+      type: object
+      required:
+      - id
+      - equipmentId
+      - description
+      - reportedBy
+      - reportedAt
+      - repairStatus
+      - assignedTo
+      - repairDueAt
+      - repairCostUgx
+      - resolvedAt
+      - resolutionNote
+      - slaBreached
+      properties:
+        id:
+          type: string
+          format: uuid
+        equipmentId:
+          type: string
+          format: uuid
+        description:
+          type: string
+        reportedBy:
+          type: string
+        reportedAt:
+          type: string
+          format: date-time
+        repairStatus:
+          $ref: '#/components/schemas/FaultRepairStatus'
+        assignedTo:
+          type:
+          - string
+          - 'null'
+        repairDueAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        repairCostUgx:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        resolvedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        resolutionNote:
+          type:
+          - string
+          - 'null'
+        slaBreached:
+          type: boolean
     LoanStatus:
       type: string
       description: '`APPROVED` is never sent: approving a loan puts it straight on loan (`ACTIVE`). `OVERDUE` is an `ACTIVE` loan

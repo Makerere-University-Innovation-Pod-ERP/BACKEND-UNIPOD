@@ -19,6 +19,7 @@ import org.unipod.unipoderpbackend.model.finance.InvoiceSourceType;
 import org.unipod.unipoderpbackend.model.finance.InvoiceStatus;
 import org.unipod.unipoderpbackend.model.finance.PaymentProofStatus;
 import org.unipod.unipoderpbackend.model.operations.DepartmentOrder;
+import org.unipod.unipoderpbackend.model.operations.PaymentStatus;
 import org.unipod.unipoderpbackend.model.operations.MediaRequest;
 import org.unipod.unipoderpbackend.repository.finance.InvoicePaymentProofRepository;
 import org.unipod.unipoderpbackend.repository.finance.InvoiceRepository;
@@ -154,12 +155,8 @@ public class MediaPaymentStatusResolver {
     }
 
     private static String status(Invoice invoice, PaymentProofStatus latestProofStatus) {
-        return switch (invoice.getStatus()) {
-            case WAITING_FOR_PROOF -> latestProofStatus == PaymentProofStatus.REJECTED
-                    ? "REJECTED"
-                    : "AWAITING_PROOF";
-            case WAITING_FOR_CHECK -> "PROOF_SUBMITTED";
-            case PAID, RECEIPTED -> "CONFIRMED";
-        };
+        return PaymentStatus.fromInvoice(
+                invoice.getStatus().name(),
+                latestProofStatus == null ? null : latestProofStatus.name()).name();
     }
 }

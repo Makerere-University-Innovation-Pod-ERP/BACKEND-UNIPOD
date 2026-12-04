@@ -33,7 +33,8 @@ public record EquipmentFaultResponse(
                 report.getResolvedAt(),
                 report.getResolutionNote(),
                 report.getRepairDueAt() != null
-                        && report.getRepairStatus() != FaultRepairStatus.RESOLVED
-                        && now.isAfter(report.getRepairDueAt()));
+                        && (report.getRepairStatus() == FaultRepairStatus.RESOLVED
+                                ? report.getResolvedAt() != null && report.getResolvedAt().isAfter(report.getRepairDueAt())
+                                : now.isAfter(report.getRepairDueAt())));
     }
 }

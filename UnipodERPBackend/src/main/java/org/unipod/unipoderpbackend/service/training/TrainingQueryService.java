@@ -49,17 +49,10 @@ public class TrainingQueryService {
     }
 
     /**
-     * @param departmentId optional filter; follow-ups are not department-owned, so they are never filtered
+     * @param departmentId optional session filter; Multimedia officers see only their department's follow-ups
      */
     @Transactional(readOnly = true)
     public TrainingOverviewResponse overview(UUID departmentId, Actor actor) {
-        if (actor.role() == ApiUserRole.MULTIMEDIA_OFFICER) {
-            UUID multimediaDepartment = departmentAccess.requireSector(DepartmentCode.MULTIMEDIA);
-            if (departmentId != null && !departmentId.equals(multimediaDepartment)) {
-                throw new AccessDeniedException("The Multimedia Officer can only access the Multimedia department.");
-            }
-            departmentId = multimediaDepartment;
-        }
         Instant now = clock.instant();
         List<TrainingSession> listed = departmentId == null
                 ? sessions.findAllNewestFirst()

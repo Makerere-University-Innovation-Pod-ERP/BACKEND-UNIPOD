@@ -170,6 +170,7 @@ public class MediaRequestService {
             throw new InvalidOperationsRequestException(
                     "A valid submitter email is required before issuing a paid quote.");
         }
+        mediaRequest.requireEditable();
 
         var invoice = item.getPriceUgx() == 0
                 ? null

@@ -75,6 +75,6 @@ public class DepartmentLookup {
     }
 
     private static String normalize(String name) {
-        return name.trim().replaceAll("[\\s_-]+", " ").toLowerCase(Locale.ROOT);
+        return name.toLowerCase(Locale.ROOT).replaceAll("[\\s_-]+", " ").trim();
     }
 }

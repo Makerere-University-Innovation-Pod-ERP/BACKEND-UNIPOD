@@ -1,7 +1,9 @@
 package org.unipod.unipoderpbackend.service.training;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -85,10 +87,7 @@ class TrainingParticipantServiceTest {
         UUID participantId = UUID.randomUUID();
         TrainingSession session = session(sessionId);
         TrainingParticipant participant = participant(sessionId, participantId);
-        Invoice invoice = new Invoice(
-                UUID.randomUUID(), "INV-TRAINING-1", "student@example.test", "Student", "Multimedia",
-                "Training registration", 50_000, InvoiceSourceType.SESSION, participantId.toString(),
-                "finance@example.test", NOW);
+        Invoice invoice = invoice("INV-TRAINING-1", participantId);
         invoice.paymentProofUploaded(NOW.plusSeconds(1));
         invoice.paymentVerified(NOW.plusSeconds(2));
         when(sessions.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
@@ -103,6 +102,59 @@ class TrainingParticipantServiceTest {
         assertEquals(invoice.getId(), participant.getInvoiceId());
         assertEquals(org.unipod.unipoderpbackend.model.training.RegistrationStatus.CONFIRMED, participant.getStatus());
         verify(participants).saveAndFlush(participant);
+    }
+
+    @Test
+    void refusesToConfirmALegacyInvoiceThatFinanceHasNotVerified() {
+        UUID sessionId = UUID.randomUUID();
+        UUID participantId = UUID.randomUUID();
+        TrainingSession session = session(sessionId);
+        TrainingParticipant participant = participant(sessionId, participantId);
+        Invoice invoice = invoice("INV-TRAINING-UNPAID", participantId);
+        invoice.paymentProofUploaded(NOW.plusSeconds(1));
+        when(sessions.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+        when(participants.findActive(sessionId, participantId)).thenReturn(Optional.of(participant));
+        when(invoices.findAllBySourceTypeAndSourceIdInOrderByCreatedAtDescIdDesc(
+                        InvoiceSourceType.SESSION, List.of(participantId.toString())))
+                .thenReturn(List.of(invoice));
+
+        assertThrows(TrainingConflictException.class,
+                () -> service.confirmPayment(sessionId, participantId, administrator()));
+
+        assertNull(participant.getInvoiceId());
+        assertEquals(org.unipod.unipoderpbackend.model.training.RegistrationStatus.PENDING_PAYMENT,
+                participant.getStatus());
+        verify(participants, never()).saveAndFlush(participant);
+    }
+
+    @Test
+    void refusesToConfirmWhenMultipleLegacySessionInvoicesMatchTheParticipant() {
+        UUID sessionId = UUID.randomUUID();
+        UUID participantId = UUID.randomUUID();
+        TrainingSession session = session(sessionId);
+        TrainingParticipant participant = participant(sessionId, participantId);
+        when(sessions.findByIdForUpdate(sessionId)).thenReturn(Optional.of(session));
+        when(participants.findActive(sessionId, participantId)).thenReturn(Optional.of(participant));
+        when(invoices.findAllBySourceTypeAndSourceIdInOrderByCreatedAtDescIdDesc(
+                        InvoiceSourceType.SESSION, List.of(participantId.toString())))
+                .thenReturn(List.of(
+                        invoice("INV-TRAINING-LEGACY-1", participantId),
+                        invoice("INV-TRAINING-LEGACY-2", participantId)));
+
+        assertThrows(TrainingConflictException.class,
+                () -> service.confirmPayment(sessionId, participantId, administrator()));
+
+        assertNull(participant.getInvoiceId());
+        assertEquals(org.unipod.unipoderpbackend.model.training.RegistrationStatus.PENDING_PAYMENT,
+                participant.getStatus());
+        verify(participants, never()).saveAndFlush(participant);
+    }
+
+    private static Invoice invoice(String number, UUID participantId) {
+        return new Invoice(
+                UUID.randomUUID(), number, "student@example.test", "Student", "Multimedia",
+                "Training registration", 50_000, InvoiceSourceType.SESSION, participantId.toString(),
+                "finance@example.test", NOW);
     }
 
     private static TrainingSession session(UUID id) {

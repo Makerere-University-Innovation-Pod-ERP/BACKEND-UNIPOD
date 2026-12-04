@@ -1,6 +1,10 @@
 COMMENT ON COLUMN training_sessions.facility_id IS
     'Optional explicit facility link. Legacy sessions remain unlinked because historical venue text is not a reliable facility identifier.';
 
+ALTER TABLE mentorship_follow_ups
+    ADD CONSTRAINT ck_mentorship_follow_ups_department_code
+    CHECK (department_code IN ('MULTIMEDIA', 'TEXTILE', 'CNC', 'TELECOMS'));
+
 WITH uniquely_linked_invoices AS (
     SELECT p.id AS participant_id,
            MIN(i.id::text)::uuid AS invoice_id,

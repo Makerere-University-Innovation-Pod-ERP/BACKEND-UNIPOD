@@ -1,8 +1,10 @@
 package org.unipod.unipoderpbackend.service.training;
 
+import jakarta.persistence.EntityManager;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -56,6 +58,7 @@ public class TrainingSessionService {
     private final FacilityRepository facilities;
     private final TimetableBlockRepository timetable;
     private final TrainingInstructorAvailabilityService instructorAvailability;
+    private final EntityManager entityManager;
 
     public TrainingSessionService(
             TrainingSessionRepository sessions,
@@ -69,7 +72,8 @@ public class TrainingSessionService {
             BookingRepository bookings,
             FacilityRepository facilities,
             TimetableBlockRepository timetable,
-            TrainingInstructorAvailabilityService instructorAvailability) {
+            TrainingInstructorAvailabilityService instructorAvailability,
+            EntityManager entityManager) {
         this.sessions = sessions;
         this.participants = participants;
         this.config = config;
@@ -82,6 +86,7 @@ public class TrainingSessionService {
         this.facilities = facilities;
         this.timetable = timetable;
         this.instructorAvailability = instructorAvailability;
+        this.entityManager = entityManager;
     }
 
     @Transactional
@@ -99,6 +104,7 @@ public class TrainingSessionService {
         Instant sessionEndsAt = request.endsAt() == null
                 ? sessionStartsAt.plus(TrainingSession.DEFAULT_DURATION)
                 : request.endsAt().toInstant();
+        lockInstructor(request.facilitator());
         if (sessions.existsInstructorConflict(request.facilitator(), sessionStartsAt, sessionEndsAt)) {
             throw new TrainingConflictException("The facilitator already has a training session at this time.");
         }
@@ -271,6 +277,13 @@ public class TrainingSessionService {
                     "The selected facility already has a booking, class or training session at this time.");
         }
         return facility;
+    }
+
+    private void lockInstructor(String facilitator) {
+        String normalized = facilitator == null ? "" : facilitator.strip().toLowerCase(Locale.ROOT);
+        entityManager.createNativeQuery("select pg_advisory_xact_lock(hashtext(:key))")
+                .setParameter("key", "training-instructor:" + normalized)
+                .getSingleResult();
     }
 
     private static InvalidTrainingException unknownDepartment() {

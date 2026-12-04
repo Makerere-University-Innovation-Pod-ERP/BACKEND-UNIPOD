@@ -41,11 +41,7 @@ class RuleAcceptanceServiceTest {
                 ruleId, "Safety", "Use PPE", RuleScope.GENERAL, null, true, NOW);
         rule.update("Safety", "Use PPE", RuleScope.GENERAL, null, null, true, NOW);
         when(rules.findAllByPublishedTrueAndMustAcceptTrue()).thenReturn(List.of(rule));
-        String fingerprint = HexFormat.of().formatHex(
-                MessageDigest.getInstance("SHA-256")
-                        .digest(("[[\"" + ruleId + "\",1]]").getBytes(StandardCharsets.UTF_8)),
-                0,
-                16);
+        String fingerprint = fingerprint(ruleId, 1);
 
         new RuleAcceptanceService(rules, jdbcTemplate)
                 .requireCurrentAcceptance(UUID.randomUUID(), fingerprint.toUpperCase(Locale.ROOT));
@@ -64,7 +60,7 @@ class RuleAcceptanceServiceTest {
     }
 
     @Test
-    void rejectsAStaleOrMissingTokenWhenRequiredRulesExist() {
+    void rejectsAMissingTokenWhenRequiredRulesExist() {
         UUID ruleId = UUID.randomUUID();
         DepartmentRule rule = new DepartmentRule(
                 ruleId, "Safety", "Use PPE", RuleScope.GENERAL, null, true, NOW);
@@ -73,5 +69,25 @@ class RuleAcceptanceServiceTest {
 
         assertThrows(TrainingConflictException.class, () -> new RuleAcceptanceService(rules, jdbcTemplate)
                 .requireCurrentAcceptance(UUID.randomUUID(), null));
+    }
+
+    @Test
+    void rejectsAStaleFingerprintWhenRequiredRulesExist() throws Exception {
+        UUID ruleId = UUID.randomUUID();
+        DepartmentRule rule = new DepartmentRule(
+                ruleId, "Safety", "Use PPE", RuleScope.GENERAL, null, true, NOW);
+        rule.update("Safety", "Use PPE", RuleScope.GENERAL, null, null, true, NOW);
+        when(rules.findAllByPublishedTrueAndMustAcceptTrue()).thenReturn(List.of(rule));
+
+        assertThrows(TrainingConflictException.class, () -> new RuleAcceptanceService(rules, jdbcTemplate)
+                .requireCurrentAcceptance(UUID.randomUUID(), fingerprint(ruleId, 0)));
+    }
+
+    private static String fingerprint(UUID ruleId, int version) throws Exception {
+        return HexFormat.of().formatHex(
+                MessageDigest.getInstance("SHA-256")
+                        .digest(("[[\"" + ruleId + "\"," + version + "]]").getBytes(StandardCharsets.UTF_8)),
+                0,
+                16);
     }
 }

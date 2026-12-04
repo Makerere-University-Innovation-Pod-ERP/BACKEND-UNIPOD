@@ -13,13 +13,26 @@ import org.unipod.unipoderpbackend.dto.operations.MediaDeliverRequest;
 import org.unipod.unipoderpbackend.dto.operations.MediaRequestCreateRequest;
 import org.unipod.unipoderpbackend.dto.operations.MediaRequestQuoteRequest;
 import org.unipod.unipoderpbackend.dto.finance.PriceListItemResponse;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
+import org.unipod.unipoderpbackend.security.CurrentActor;
+import org.unipod.unipoderpbackend.service.operations.DepartmentAccess;
 import org.unipod.unipoderpbackend.service.operations.MediaRequestService;
 
 @RestController
 @RequestMapping("/media/requests")
 public class MediaRequestController {
     private final MediaRequestService media;
-    public MediaRequestController(MediaRequestService media) { this.media = media; }
+    private final DepartmentAccess departmentAccess;
+    private final CurrentActor currentActor;
+
+    public MediaRequestController(
+            MediaRequestService media,
+            DepartmentAccess departmentAccess,
+            CurrentActor currentActor) {
+        this.media = media;
+        this.departmentAccess = departmentAccess;
+        this.currentActor = currentActor;
+    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -40,6 +53,7 @@ public class MediaRequestController {
             @PathVariable UUID id,
             @RequestBody @Valid MediaRequestQuoteRequest request,
             Authentication auth) {
+        departmentAccess.require(currentActor.from(auth), DepartmentCode.MULTIMEDIA);
         return media.quote(id, request, auth.getName());
     }
 

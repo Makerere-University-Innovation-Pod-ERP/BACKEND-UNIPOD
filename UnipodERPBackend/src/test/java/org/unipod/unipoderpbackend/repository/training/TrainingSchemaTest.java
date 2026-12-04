@@ -167,12 +167,16 @@ class TrainingSchemaTest {
     }
 
     @Test
-    void rejectsUnknownFollowUpDepartmentsAndOutOfRangeProgress() {
+    void rejectsAnUnknownFollowUpDepartment() {
         assertViolates("ck_mentorship_follow_ups_department_code", () -> jdbcTemplate.update(
                 "INSERT INTO mentorship_follow_ups (id, title, mentee, mentor, scheduled_date, focus, "
                         + "department_code, created_at, updated_at) VALUES (?, 'Check-in', 'Amina', 'Dr Okello', "
                         + "DATE '2026-12-05', 'Prototype', 'UNKNOWN', ?, ?)",
                 UUID.randomUUID(), Timestamp.from(START), Timestamp.from(START)));
+    }
+
+    @Test
+    void rejectsOutOfRangeFollowUpProgress() {
         assertViolates("ck_mentorship_follow_ups_progress", () -> jdbcTemplate.update(
                 "INSERT INTO mentorship_follow_ups (id, title, mentee, mentor, scheduled_date, focus, "
                         + "progress_percent, created_at, updated_at) VALUES (?, 'Check-in', 'Amina', 'Dr Okello', "

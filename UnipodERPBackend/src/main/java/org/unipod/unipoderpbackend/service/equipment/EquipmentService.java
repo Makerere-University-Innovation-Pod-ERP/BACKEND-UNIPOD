@@ -1,5 +1,7 @@
 package org.unipod.unipoderpbackend.service.equipment;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -38,15 +40,17 @@ public class EquipmentService {
     private final AuditService audit;
     private final ManagerNotifier notifier;
     private final Clock clock;
+    private final EntityManager entityManager;
 
     public EquipmentService(EquipmentItemRepository equipment, FaultReportRepository reports, DepartmentAccess access,
-                            AuditService audit, ManagerNotifier notifier, Clock clock) {
+                            AuditService audit, ManagerNotifier notifier, Clock clock, EntityManager entityManager) {
         this.equipment = equipment;
         this.reports = reports;
         this.access = access;
         this.audit = audit;
         this.notifier = notifier;
         this.clock = clock;
+        this.entityManager = entityManager;
     }
 
     @Transactional(readOnly = true)
@@ -153,7 +157,9 @@ public class EquipmentService {
         FaultReport report = reports.findByIdForUpdate(faultId)
                 .filter(existing -> item.getId().equals(existing.getEquipmentId()))
                 .orElseThrow(EquipmentNotFoundException::equipment);
+        entityManager.refresh(report, LockModeType.PESSIMISTIC_WRITE);
         EquipmentRepairAuditSnapshot beforeRepair = EquipmentRepairAuditSnapshot.from(report);
+        EquipmentAuditSnapshot beforeItem = EquipmentAuditSnapshot.of(item);
         Instant now = clock.instant();
         report.updateRepair(
                 request.status(),
@@ -163,10 +169,12 @@ public class EquipmentService {
                 request.resolutionNote(),
                 now);
         reports.saveAndFlush(report);
+        boolean equipmentCleared = false;
         if (report.getRepairStatus() == FaultRepairStatus.RESOLVED
                 && !reports.existsByEquipmentIdAndRepairStatusNot(item.getId(), FaultRepairStatus.RESOLVED)
                 && item.getState() == EquipmentState.FAULTY) {
             item.markWorking(request.resolutionNote(), now);
+            equipmentCleared = true;
         }
         audit.log(AuditEvent.changed(
                 actor,
@@ -175,6 +183,15 @@ public class EquipmentService {
                 report.getId(),
                 beforeRepair,
                 EquipmentRepairAuditSnapshot.from(report)));
+        if (equipmentCleared) {
+            audit.log(AuditEvent.changed(
+                    actor,
+                    "equipment.marked_working",
+                    ENTITY,
+                    item.getId(),
+                    beforeItem,
+                    EquipmentAuditSnapshot.of(item, null)));
+        }
         return EquipmentFaultResponse.from(report, now);
     }
 

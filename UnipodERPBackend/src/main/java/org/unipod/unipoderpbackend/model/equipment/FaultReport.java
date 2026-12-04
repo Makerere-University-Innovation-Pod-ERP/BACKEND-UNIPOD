@@ -99,7 +99,8 @@ public class FaultReport {
         }
         String cleanedAssignee = clean(assignedTo);
         String cleanedResolution = clean(resolutionNote);
-        if (target == FaultRepairStatus.IN_REPAIR && cleanedAssignee == null && this.assignedTo == null) {
+        String nextAssignee = assignedTo != null ? cleanedAssignee : this.assignedTo;
+        if (target == FaultRepairStatus.IN_REPAIR && nextAssignee == null) {
             throw new org.unipod.unipoderpbackend.exception.equipment.InvalidEquipmentException(
                     "Assign a technician before starting the repair.");
         }

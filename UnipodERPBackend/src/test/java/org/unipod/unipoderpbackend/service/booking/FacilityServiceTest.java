@@ -20,6 +20,7 @@ import org.unipod.unipoderpbackend.dto.booking.CreateFacilityRequest;
 import org.unipod.unipoderpbackend.model.booking.Facility;
 import org.unipod.unipoderpbackend.model.booking.FacilityStatus;
 import org.unipod.unipoderpbackend.repository.booking.FacilityRepository;
+import org.unipod.unipoderpbackend.repository.operations.DepartmentLookup;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
 
 class FacilityServiceTest {
@@ -29,8 +30,9 @@ class FacilityServiceTest {
 
     private final FacilityRepository facilities = mock(FacilityRepository.class);
     private final AuditTrail auditTrail = mock(AuditTrail.class);
+    private final DepartmentLookup departmentLookup = mock(DepartmentLookup.class);
     private final FacilityService service = new FacilityService(
-            facilities, auditTrail, Clock.fixed(NOW, ZoneOffset.UTC));
+            facilities, auditTrail, Clock.fixed(NOW, ZoneOffset.UTC), departmentLookup);
 
     @Test
     void defaultsCncFacilitiesToRequiringSafetyPass() {

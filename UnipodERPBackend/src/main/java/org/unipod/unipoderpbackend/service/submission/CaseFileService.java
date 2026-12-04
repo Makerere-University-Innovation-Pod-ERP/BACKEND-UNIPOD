@@ -174,7 +174,7 @@ public class CaseFileService {
     @Transactional(readOnly = true)
     public TransitionOptions allowedTransitions(UUID id, Authentication authentication) {
         Submission submission = visibleCase(id, authentication);
-        return new TransitionOptions(allowedTransitionsFor(submission.getStage(), authentication));
+        return new TransitionOptions(allowedTransitionsFor(submission, authentication));
     }
 
     @Transactional
@@ -192,7 +192,7 @@ public class CaseFileService {
         if (request.toStage() == CaseStage.RESUBMITTED) {
             throw new SubmissionConflictException("Only a submitter reply can move a case to resubmitted.");
         }
-        List<CaseStage> allowed = allowedTransitionsFor(submission.getStage(), authentication);
+        List<CaseStage> allowed = allowedTransitionsFor(submission, authentication);
         if (!allowed.contains(request.toStage())) {
             if (isOperator(authentication)) {
                 throw new SubmissionConflictException("The requested lifecycle transition is not allowed.");
@@ -259,7 +259,7 @@ public class CaseFileService {
         String guidanceNote = clean(request.guidanceNote());
         submission.touch(now);
         if (previousStage != SubmissionStage.IMPROVEMENT_REQUESTED) {
-            if (!allowedTransitionsFor(previousStage, authentication).contains(CaseStage.IMPROVEMENT_REQUESTED)) {
+            if (!allowedTransitionsFor(submission, authentication).contains(CaseStage.IMPROVEMENT_REQUESTED)) {
                 throw new SubmissionConflictException("The case cannot request improvements from its current stage.");
             }
             submission.transitionTo(SubmissionStage.IMPROVEMENT_REQUESTED, now);
@@ -455,7 +455,7 @@ public class CaseFileService {
         UUID id = submission.getId();
         CaseFileEnrichmentProvider.ReviewPanel review = enrichment.reviewPanel(id);
         CaseFileEnrichmentProvider.ActivityFeed activity = enrichment.activity(id);
-        List<CaseStage> allowed = allowedTransitionsFor(submission.getStage(), authentication);
+        List<CaseStage> allowed = allowedTransitionsFor(submission, authentication);
         Capabilities capabilities = capabilitiesFor(submission, authentication, review);
         return new CaseFileAggregateResponse(
                 SubmissionResponse.from(submission),
@@ -516,7 +516,7 @@ public class CaseFileService {
         boolean sectorOfficer = hasRole(authentication, "SECTOR_OFFICER");
         SubmissionStage stage = submission.getStage();
         boolean owner = isOwner(submission, authentication);
-        List<CaseStage> allowed = allowedTransitionsFor(stage, authentication);
+        List<CaseStage> allowed = allowedTransitionsFor(submission, authentication);
         String nextReason = !allowed.isEmpty()
                 ? null
                 : operator ? "There are no allowed next stages from the current stage."
@@ -689,12 +689,14 @@ public class CaseFileService {
         };
     }
 
-    private static List<CaseStage> allowedTransitionsFor(SubmissionStage stage, Authentication authentication) {
+    private static List<CaseStage> allowedTransitionsFor(Submission submission, Authentication authentication) {
+        SubmissionStage stage = submission.getStage();
         if (isOperator(authentication)) {
             return nextStages(stage);
         }
         if (hasRole(authentication, "MULTIMEDIA_OFFICER")
-                && stage == SubmissionStage.IN_PROGRESS) {
+                && stage == SubmissionStage.IN_PROGRESS
+                && isMultimediaSubmission(submission)) {
             return List.of(CaseStage.COMPLETED);
         }
         if (isFactFindingOfficer(authentication) && isFactFindingStage(stage)) {
@@ -703,6 +705,18 @@ public class CaseFileService {
                     : FACT_FINDING_NEXT_STAGES;
         }
         return List.of();
+    }
+
+    private static boolean isMultimediaSubmission(Submission submission) {
+        String sectorName = submission.getResponsibleSectorName();
+        if (sectorName != null) {
+            String normalized = sectorName.toLowerCase(java.util.Locale.ROOT);
+            if (normalized.contains("multimedia") || normalized.contains("media")) {
+                return true;
+            }
+        }
+        String department = submission.getDepartment();
+        return department != null && department.toLowerCase(java.util.Locale.ROOT).contains("multimedia");
     }
 
     private static boolean isFactFindingStage(SubmissionStage stage) {

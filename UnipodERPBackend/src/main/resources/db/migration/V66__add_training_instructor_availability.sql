@@ -9,6 +9,7 @@ CREATE TABLE training_instructor_availability (
     effective_to DATE,
     active BOOLEAN NOT NULL DEFAULT TRUE,
     created_by VARCHAR(254) NOT NULL,
+    CONSTRAINT ck_training_instructor_availability_facilitator CHECK (btrim(facilitator) <> ''),
     CONSTRAINT ck_training_instructor_availability_day
         CHECK (day_of_week IN ('MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY')),
     CONSTRAINT ck_training_instructor_availability_time CHECK (ends_at > starts_at),
@@ -17,5 +18,8 @@ CREATE TABLE training_instructor_availability (
 );
 
 CREATE INDEX ix_training_instructor_availability_lookup
-    ON training_instructor_availability (department_id, facilitator, day_of_week)
+    ON training_instructor_availability (department_id, lower(facilitator), day_of_week)
     WHERE active = TRUE;
+
+CREATE INDEX ix_training_instructor_availability_department
+    ON training_instructor_availability (department_id, facilitator, day_of_week, starts_at);

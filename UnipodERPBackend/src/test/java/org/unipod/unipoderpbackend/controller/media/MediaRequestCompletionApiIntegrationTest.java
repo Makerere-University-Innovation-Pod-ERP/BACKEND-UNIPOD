@@ -38,7 +38,9 @@ class MediaRequestCompletionApiIntegrationTest {
         }
 
         for (String role : new String[] {
-                "DEPARTMENT_COORDINATOR", "SECTOR_OFFICER", "FINANCE_OFFICER", "RECEPTIONIST", "SUBMITTER"
+                "DEPARTMENT_COORDINATOR", "SECTOR_OFFICER", "FINANCE_OFFICER", "RECEPTIONIST", "SUBMITTER",
+                "FACT_FINDING_OFFICER", "REVIEWER", "IP_LIAISON", "OBSERVER",
+                "TELECOMS_DOMAIN_OWNER", "TEXTILE_DOMAIN_OWNER"
         }) {
             UUID id = deliveredRequest();
             mockMvc.perform(post("/media/requests/{id}/complete", id).with(as(role)))

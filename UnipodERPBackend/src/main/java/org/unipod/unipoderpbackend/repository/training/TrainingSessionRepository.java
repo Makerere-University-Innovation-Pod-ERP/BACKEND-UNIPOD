@@ -42,7 +42,7 @@ public interface TrainingSessionRepository extends JpaRepository<TrainingSession
 
     @Query("""
             select (count(s) > 0) from TrainingSession s
-            where lower(s.facilitator) = lower(:facilitator)
+            where lower(s.facilitator) = lower(trim(:facilitator))
               and s.startsAt < :endsAt
               and s.endsAt > :startsAt
             """)

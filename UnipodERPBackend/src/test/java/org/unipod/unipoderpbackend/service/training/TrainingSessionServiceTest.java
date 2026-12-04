@@ -5,6 +5,8 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Query;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -62,6 +64,10 @@ class TrainingSessionServiceTest {
     private TimetableBlockRepository timetable;
     @Mock
     private TrainingInstructorAvailabilityService instructorAvailability;
+    @Mock
+    private EntityManager entityManager;
+    @Mock
+    private Query query;
 
     private TrainingSessionService service;
     private final UUID departmentId = UUID.randomUUID();
@@ -81,11 +87,18 @@ class TrainingSessionServiceTest {
                 bookings,
                 facilities,
                 timetable,
-                instructorAvailability);
+                instructorAvailability,
+                entityManager);
     }
 
     @Test
     void rejectsCapacityGreaterThanFacilityCapacity() {
+        when(entityManager.createNativeQuery(org.mockito.ArgumentMatchers.anyString())).thenReturn(query);
+        when(query.setParameter(
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(query);
+        when(query.getSingleResult()).thenReturn(null);
         when(config.departments()).thenReturn(List.of(new SectorFilterOption(departmentId, "Multimedia")));
         when(sessions.existsInstructorConflict(
                         org.mockito.ArgumentMatchers.anyString(),

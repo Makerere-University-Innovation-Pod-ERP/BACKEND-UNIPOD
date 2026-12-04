@@ -52,6 +52,18 @@ class FaultReportRepairTest {
     }
 
     @Test
+    void aBlankAssigneeCannotClearAnExistingRepairAssignee() {
+        FaultReport report = report();
+        report.updateRepair(FaultRepairStatus.IN_REPAIR, "Technician A", null, null, null, RESOLVED_AT);
+
+        assertThrows(InvalidEquipmentException.class, () -> report.updateRepair(
+                FaultRepairStatus.IN_REPAIR, "  ", null, null, null, RESOLVED_AT));
+
+        assertEquals(FaultRepairStatus.IN_REPAIR, report.getRepairStatus());
+        assertEquals("Technician A", report.getAssignedTo());
+    }
+
+    @Test
     void rejectsNegativeRepairCosts() {
         FaultReport report = report();
 

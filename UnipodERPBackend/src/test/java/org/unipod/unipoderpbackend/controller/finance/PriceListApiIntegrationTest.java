@@ -105,8 +105,18 @@ class PriceListApiIntegrationTest {
     }
 
     @Test
-    void priceMustBePositive() throws Exception {
+    void zeroPriceIsAcceptedOnlyForMultimediaDepartments() throws Exception {
+        create(finance, multimedia, "Free studio session", 0)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.priceUgx").value(0));
+
         create(finance, textile, "Nothing", 0)
+                .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
+    void negativePriceIsRejected() throws Exception {
+        create(finance, textile, "Bad price", -1)
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errors[0].field").value("priceUgx"));
     }

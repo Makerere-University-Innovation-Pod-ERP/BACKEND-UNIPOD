@@ -169,6 +169,7 @@ class DepartmentAccessTest {
 
     @Test
     void findsFacilitiesForEveryMultimediaDepartmentAlias() {
+        jdbcTemplate.update("DELETE FROM facilities WHERE lower(btrim(name)) IN ('media','multimedia')");
         UUID mediaFacility = OperationsTestData.facility(jdbcTemplate, "Media", 4);
         UUID multimediaFacility = OperationsTestData.facility(jdbcTemplate, "Multimedia", 4);
 
