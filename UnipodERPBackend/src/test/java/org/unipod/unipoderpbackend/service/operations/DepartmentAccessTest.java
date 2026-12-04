@@ -126,6 +126,20 @@ class DepartmentAccessTest {
     }
 
     @Test
+    void telecomsDomainOwnerMayManageOnlyTelecoms() {
+        Actor owner = new Actor("telecoms@test.local", ApiUserRole.TELECOMS_DOMAIN_OWNER, Set.of());
+
+        assertDoesNotThrow(() -> access.require(owner, DepartmentCode.TELECOMS));
+        assertDoesNotThrow(() -> access.requireManage(owner, DepartmentCode.TELECOMS));
+        for (DepartmentCode department : DepartmentCode.values()) {
+            if (department != DepartmentCode.TELECOMS) {
+                assertThrows(AccessDeniedException.class, () -> access.require(owner, department));
+                assertThrows(AccessDeniedException.class, () -> access.requireManage(owner, department));
+            }
+        }
+    }
+
+    @Test
     void multimediaOfficerMayOnlyAccessAndManageMultimedia() {
         Actor officer = new Actor("media@test.local", ApiUserRole.MULTIMEDIA_OFFICER, Set.of());
 
