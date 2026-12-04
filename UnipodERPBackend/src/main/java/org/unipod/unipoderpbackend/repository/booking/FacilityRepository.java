@@ -12,6 +12,8 @@ import org.unipod.unipoderpbackend.model.booking.Facility;
 public interface FacilityRepository extends JpaRepository<Facility, UUID> {
     boolean existsByNameIgnoreCase(String name);
 
+    java.util.List<Facility> findAllByDepartmentIgnoreCaseOrderByNameAsc(String department);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select facility from Facility facility where facility.id = :id")
     Optional<Facility> findByIdForUpdate(@Param("id") UUID id);

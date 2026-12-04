@@ -10,4 +10,6 @@ public interface MentorshipFollowUpRepository extends JpaRepository<MentorshipFo
     // Matches ix_mentorship_follow_ups_scheduled_date: soonest first.
     @Query("select f from MentorshipFollowUp f order by f.scheduledDate asc, f.id asc")
     List<MentorshipFollowUp> findAllInScheduleOrder();
+
+    List<MentorshipFollowUp> findByDepartmentCodeOrderByScheduledDateAscIdAsc(String departmentCode);
 }

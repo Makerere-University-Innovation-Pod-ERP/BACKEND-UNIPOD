@@ -37,6 +37,13 @@ public class FacilityService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<FacilityResponse> listForDepartment(String department) {
+        return facilities.findAllByDepartmentIgnoreCaseOrderByNameAsc(department).stream()
+                .map(FacilityResponse::from)
+                .toList();
+    }
+
     @Transactional
     public FacilityResponse create(CreateFacilityRequest request, String actor) {
         String name = request.name().trim();

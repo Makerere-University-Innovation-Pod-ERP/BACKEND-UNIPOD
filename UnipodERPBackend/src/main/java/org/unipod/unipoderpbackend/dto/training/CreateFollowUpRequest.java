@@ -3,6 +3,8 @@ package org.unipod.unipoderpbackend.dto.training;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.time.LocalDate;
 import org.unipod.unipoderpbackend.model.training.FollowUpPriority;
 
@@ -14,5 +16,10 @@ public record CreateFollowUpRequest(
         @NotNull LocalDate scheduledDate,
         @NotBlank @Size(max = 500) String focus,
         FollowUpPriority priority,
-        @Size(max = 2000) String notes) {
+        @Size(max = 2000) String notes,
+        @Size(max = 200) String programName,
+        @Size(max = 200) String cohort,
+        @Size(max = 1000) String outcome,
+        @Size(max = 1000) String nextSteps,
+        @Min(0) @Max(100) Integer progressPercent) {
 }

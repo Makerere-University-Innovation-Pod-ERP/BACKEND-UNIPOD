@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
 import java.util.regex.Pattern;
+import org.springframework.context.event.EventListener;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,8 @@ import org.unipod.unipoderpbackend.model.notification.NotificationType;
 import org.unipod.unipoderpbackend.model.operations.MediaRequest;
 import org.unipod.unipoderpbackend.model.submission.CaseStage;
 import org.unipod.unipoderpbackend.model.submission.Submission;
+import org.unipod.unipoderpbackend.model.submission.SubmissionCategory;
+import org.unipod.unipoderpbackend.model.submission.SubmissionForwardedEvent;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
 import org.unipod.unipoderpbackend.repository.operations.MediaRequestRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
@@ -56,6 +59,7 @@ public class MediaRequestService {
         if (request.briefId() == null && request.departmentOrderId() == null) {
             throw new InvalidOperationsRequestException("A briefId or departmentOrderId is required.");
         }
+
         String ownerIdentity = null;
         if (request.briefId() != null) {
             var submission = submissions.findById(request.briefId())
@@ -85,6 +89,36 @@ public class MediaRequestService {
         auditTrail.record(actor, "media_request.created", "media_request", mr.getId(), null,
                 AuditTrail.details("code", code, "status", mr.getStatus()));
         return toResponse(mr);
+    }
+
+    @EventListener
+    @Transactional
+    public void createFromForwardedMultimediaBrief(SubmissionForwardedEvent event) {
+        Submission submission = event.submission();
+        if (submission.getCategory() != SubmissionCategory.SERVICE_REQUEST
+                || !"MULTIMEDIA".equalsIgnoreCase(event.sector().getName())
+                || mediaRequests.existsByBriefId(submission.getId())) {
+            return;
+        }
+        Instant now = event.forwardedAt();
+        int year = LocalDate.ofInstant(now, KAMPALA).getYear();
+        long sequence = mediaRequests.nextCodeSeq();
+        String code = "MRQ-" + year + "-" + String.format("%06d", sequence);
+        MediaRequest request = new MediaRequest(
+                UUID.randomUUID(),
+                code,
+                submission.getId(),
+                null,
+                normalizeIdentity(submission.getSubmitterId()),
+                submission.getTitle(),
+                now);
+        request.assign(null, null, null, submission.getServiceRequested(), now);
+        mediaRequests.saveAndFlush(request);
+        auditTrail.record(event.actor(), "media_request.created_from_brief", "media_request", request.getId(), null,
+                AuditTrail.details(
+                        "code", code,
+                        "briefId", submission.getId().toString(),
+                        "status", request.getStatus()));
     }
 
     @Transactional(readOnly = true)

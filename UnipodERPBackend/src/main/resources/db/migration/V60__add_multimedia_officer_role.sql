@@ -1,0 +1,25 @@
+ALTER TABLE api_users DROP CONSTRAINT ck_api_users_role;
+ALTER TABLE api_users ADD CONSTRAINT ck_api_users_role CHECK (role IN (
+    'ADMINISTRATOR',
+    'INNOVATION_COORDINATOR',
+    'DEPARTMENT_COORDINATOR',
+    'RECEPTIONIST',
+    'FACT_FINDING_OFFICER',
+    'REVIEWER',
+    'SECTOR_OFFICER',
+    'IP_LIAISON',
+    'SUBMITTER',
+    'FINANCE_OFFICER',
+    'OBSERVER',
+    'TELECOMS_DOMAIN_OWNER',
+    'TEXTILE_DOMAIN_OWNER',
+    'MULTIMEDIA_OFFICER'
+));
+
+INSERT INTO role_permission_configs (role, version)
+VALUES ('MULTIMEDIA_OFFICER', 0)
+ON CONFLICT (role) DO NOTHING;
+
+INSERT INTO role_permission_grants (role, permission_id)
+VALUES ('MULTIMEDIA_OFFICER', 'CASE_VIEW')
+ON CONFLICT (role, permission_id) DO NOTHING;

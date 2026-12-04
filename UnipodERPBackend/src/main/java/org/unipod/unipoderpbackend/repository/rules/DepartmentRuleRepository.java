@@ -9,4 +9,6 @@ public interface DepartmentRuleRepository extends JpaRepository<DepartmentRule, 
     List<DepartmentRule> findAllByOrderByUpdatedAtDescTitleAsc();
 
     List<DepartmentRule> findAllByPublishedTrueOrderByUpdatedAtDescTitleAsc();
+
+    List<DepartmentRule> findAllByPublishedTrueAndMustAcceptTrue();
 }

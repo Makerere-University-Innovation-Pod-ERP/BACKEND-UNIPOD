@@ -30,6 +30,7 @@ import org.unipod.unipoderpbackend.model.training.TrainingParticipant;
 import org.unipod.unipoderpbackend.model.training.TrainingSession;
 import org.unipod.unipoderpbackend.repository.training.TrainingParticipantRepository;
 import org.unipod.unipoderpbackend.repository.training.TrainingSessionRepository;
+import org.unipod.unipoderpbackend.support.OperationsTestData;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -65,8 +66,7 @@ class TrainingPaymentApiIntegrationTest {
 
     @Test
     void confirmsPaymentAndAuditsTheChange() throws Exception {
-        TrainingParticipant participant = participants.saveAndFlush(
-                TrainingFixtures.participant(paidSession.getId(), "R-1", 50_000));
+        TrainingParticipant participant = paidParticipant("R-1", paidSession);
 
         mockMvc.perform(confirm(paidSession.getId(), participant.getId()).with(administrator("cashier@test.local")))
                 .andExpect(status().isOk())
@@ -90,8 +90,7 @@ class TrainingPaymentApiIntegrationTest {
 
     @Test
     void afterPaymentAttendanceCanBeRecorded() throws Exception {
-        TrainingParticipant participant = participants.saveAndFlush(
-                TrainingFixtures.participant(paidSession.getId(), "R-2", 50_000));
+        TrainingParticipant participant = paidParticipant("R-2", paidSession);
         String attendance = "{\"participantId\": \"%s\", \"attendance\": \"PRESENT\"}".formatted(participant.getId());
 
         mockMvc.perform(patch("/operations/training/sessions/{id}/attendance", paidSession.getId())
@@ -106,8 +105,7 @@ class TrainingPaymentApiIntegrationTest {
 
     @Test
     void paymentCannotBeConfirmedTwiceAndWritesNoSecondAuditLine() throws Exception {
-        TrainingParticipant participant = participants.saveAndFlush(
-                TrainingFixtures.participant(paidSession.getId(), "R-3", 50_000));
+        TrainingParticipant participant = paidParticipant("R-3", paidSession);
         mockMvc.perform(confirm(paidSession.getId(), participant.getId()).with(administrator("cashier@test.local")))
                 .andExpect(status().isOk());
 
@@ -134,8 +132,8 @@ class TrainingPaymentApiIntegrationTest {
     void aParticipantOfAnotherSessionACancelledOneOrAnUnknownOneIsNotFound() throws Exception {
         TrainingSession other = sessions.saveAndFlush(TrainingFixtures.session(
                 departmentId, clock.instant().plus(Duration.ofDays(5)), null, 5, 50_000, true));
-        TrainingParticipant elsewhere = participants.saveAndFlush(TrainingFixtures.participant(other.getId(), "R-5", 50_000));
-        TrainingParticipant cancelled = TrainingFixtures.participant(paidSession.getId(), "R-6", 50_000);
+        TrainingParticipant elsewhere = paidParticipant("R-5", other);
+        TrainingParticipant cancelled = paidParticipant("R-6", paidSession);
         cancelled.cancel(clock.instant());
         participants.saveAndFlush(cancelled);
 
@@ -180,6 +178,14 @@ class TrainingPaymentApiIntegrationTest {
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder confirm(
             UUID sessionId, UUID participantId) {
         return post("/operations/training/sessions/{id}/participants/{pid}/confirm-payment", sessionId, participantId);
+    }
+
+    private TrainingParticipant paidParticipant(String regNumber, TrainingSession session) {
+        TrainingParticipant participant = TrainingFixtures.participant(session.getId(), regNumber, 50_000);
+        UUID invoiceId = OperationsTestData.invoice(
+                jdbcTemplate, "SESSION", participant.getId().toString(), "payer@test.local", "PAID", clock.instant());
+        participant.attachInvoice(invoiceId);
+        return participants.saveAndFlush(participant);
     }
 
     private static RequestPostProcessor administrator(String email) {

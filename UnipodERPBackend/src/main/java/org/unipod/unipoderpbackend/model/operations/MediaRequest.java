@@ -25,7 +25,7 @@ public class MediaRequest {
     @Column(nullable = false, length = 255)
     private String title;
     @Column(nullable = false, length = 32)
-    private String status = "IN_PRODUCTION";
+    private String status = "REQUESTED";
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "delivery_payload", columnDefinition = "jsonb")
     private String deliveryPayload;

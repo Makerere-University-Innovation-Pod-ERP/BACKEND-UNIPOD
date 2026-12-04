@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.unipod.unipoderpbackend.model.training.AttendanceStatus;
 import org.unipod.unipoderpbackend.model.training.RegistrationStatus;
 import org.unipod.unipoderpbackend.model.training.TrainingParticipant;
+import org.unipod.unipoderpbackend.model.auth.AccountKind;
 
 public record ParticipantResponse(
         UUID id,
@@ -14,6 +15,8 @@ public record ParticipantResponse(
         String department,
         String contactEmail,
         String userId,
+        AccountKind participantType,
+        int fee,
         RegistrationStatus status,
         AttendanceStatus attendance,
         boolean passed,
@@ -28,6 +31,8 @@ public record ParticipantResponse(
                 participant.getDepartment(),
                 participant.getContactEmail(),
                 participant.getUserId(),
+                participant.getParticipantType(),
+                participant.getFee(),
                 participant.getStatus(),
                 participant.getAttendance(),
                 participant.isPassed(),

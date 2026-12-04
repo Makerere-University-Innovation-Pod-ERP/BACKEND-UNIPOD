@@ -13,6 +13,10 @@ import org.unipod.unipoderpbackend.dto.training.FollowUpResponse;
 import org.unipod.unipoderpbackend.dto.training.SessionResponse;
 import org.unipod.unipoderpbackend.dto.training.TrainingOverviewResponse;
 import org.unipod.unipoderpbackend.exception.training.TrainingNotFoundException;
+import org.springframework.security.access.AccessDeniedException;
+import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
+import org.unipod.unipoderpbackend.model.authorization.Actor;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.model.training.FollowUpStatus;
 import org.unipod.unipoderpbackend.model.training.MentorshipFollowUp;
 import org.unipod.unipoderpbackend.model.training.TrainingParticipant;
@@ -21,6 +25,7 @@ import org.unipod.unipoderpbackend.model.training.TrainingStatus;
 import org.unipod.unipoderpbackend.repository.training.MentorshipFollowUpRepository;
 import org.unipod.unipoderpbackend.repository.training.TrainingParticipantRepository;
 import org.unipod.unipoderpbackend.repository.training.TrainingSessionRepository;
+import org.unipod.unipoderpbackend.service.operations.DepartmentAccess;
 
 @Service
 public class TrainingQueryService {
@@ -28,23 +33,26 @@ public class TrainingQueryService {
     private final TrainingParticipantRepository participants;
     private final MentorshipFollowUpRepository followUps;
     private final Clock clock;
+    private final DepartmentAccess departmentAccess;
 
     public TrainingQueryService(
             TrainingSessionRepository sessions,
             TrainingParticipantRepository participants,
             MentorshipFollowUpRepository followUps,
-            Clock clock) {
+            Clock clock,
+            DepartmentAccess departmentAccess) {
         this.sessions = sessions;
         this.participants = participants;
         this.followUps = followUps;
         this.clock = clock;
+        this.departmentAccess = departmentAccess;
     }
 
     /**
      * @param departmentId optional filter; follow-ups are not department-owned, so they are never filtered
      */
     @Transactional(readOnly = true)
-    public TrainingOverviewResponse overview(UUID departmentId) {
+    public TrainingOverviewResponse overview(UUID departmentId, Actor actor) {
         Instant now = clock.instant();
         List<TrainingSession> listed = departmentId == null
                 ? sessions.findAllNewestFirst()
@@ -62,7 +70,9 @@ public class TrainingQueryService {
         long seatsFilled = open.stream().mapToLong(SessionResponse::enrolledCount).sum();
         long totalSeats = open.stream().mapToLong(SessionResponse::capacity).sum();
 
-        List<MentorshipFollowUp> allFollowUps = followUps.findAllInScheduleOrder();
+        List<MentorshipFollowUp> allFollowUps = actor.role() == ApiUserRole.MULTIMEDIA_OFFICER
+                ? followUps.findByDepartmentCodeOrderByScheduledDateAscIdAsc("MULTIMEDIA")
+                : followUps.findAllInScheduleOrder();
         long unfinished = allFollowUps.stream().filter(followUp -> followUp.getStatus() != FollowUpStatus.COMPLETED).count();
         return new TrainingOverviewResponse(
                 upcoming,
@@ -74,8 +84,12 @@ public class TrainingQueryService {
     }
 
     @Transactional(readOnly = true)
-    public SessionResponse session(UUID id) {
+    public SessionResponse session(UUID id, Actor actor) {
         TrainingSession session = sessions.findById(id).orElseThrow(TrainingNotFoundException::session);
+        if (actor.role() == ApiUserRole.MULTIMEDIA_OFFICER
+                && !session.getDepartmentId().equals(departmentAccess.requireSector(DepartmentCode.MULTIMEDIA))) {
+            throw new AccessDeniedException("The Multimedia Officer can only access the Multimedia department.");
+        }
         return toResponse(session, participantsBySession(List.of(id)), clock.instant());
     }
 

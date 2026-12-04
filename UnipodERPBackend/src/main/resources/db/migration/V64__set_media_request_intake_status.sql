@@ -1,0 +1,2 @@
+ALTER TABLE media_requests
+    ALTER COLUMN status SET DEFAULT 'REQUESTED';
