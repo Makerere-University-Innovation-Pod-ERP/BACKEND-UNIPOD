@@ -42,8 +42,8 @@ class PriceListApiIntegrationTest {
     @BeforeEach
     void setUp() throws Exception {
         support = new FinanceTestSupport(mockMvc, objectMapper, authentication, sectors, members);
-        textile = support.department("PL Textile");
-        multimedia = support.department("PL Multimedia");
+        textile = support.department("Textile");
+        multimedia = support.department("Multimedia");
         finance = support.user("pl-finance@example.test", ApiUserRole.FINANCE_OFFICER);
         textileHead = support.user("pl-head@example.test", ApiUserRole.DEPARTMENT_COORDINATOR, textile);
         submitter = support.user("pl-submitter@example.test", ApiUserRole.SUBMITTER);

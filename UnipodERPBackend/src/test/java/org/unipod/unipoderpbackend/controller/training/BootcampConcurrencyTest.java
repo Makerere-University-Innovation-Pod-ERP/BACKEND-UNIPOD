@@ -135,6 +135,7 @@ class BootcampConcurrencyTest {
         try {
             for (int index = 0; index < ATTEMPTS; index++) {
                 var request = requestFor.apply(index)
+                        .header("X-Accepted-Rules-Version", "e7f677ce01de201e8ba7130f7d8dd9fd")
                         .with(user("racer-" + UUID.randomUUID() + "@test.local").roles("ADMINISTRATOR"));
                 results.add(pool.submit(() -> {
                     ready.countDown();

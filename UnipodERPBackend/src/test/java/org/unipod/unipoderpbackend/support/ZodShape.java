@@ -71,6 +71,10 @@ public final class ZodShape {
         return put(name, new Field(Kind.OBJECT, false, false, null, nested));
     }
 
+    public ZodShape optionalNullableObjectOf(String name, ZodShape nested) {
+        return put(name, new Field(Kind.OBJECT, true, true, null, nested));
+    }
+
     /** Asserts {@code node} is an object that matches this schema exactly. */
     public void check(JsonNode node) {
         check(node, "$");

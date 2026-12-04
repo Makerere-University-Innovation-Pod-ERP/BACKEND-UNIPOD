@@ -54,9 +54,18 @@ public class TrainingQueryService {
     @Transactional(readOnly = true)
     public TrainingOverviewResponse overview(UUID departmentId, Actor actor) {
         Instant now = clock.instant();
-        List<TrainingSession> listed = departmentId == null
+        UUID effectiveDepartmentId = departmentId;
+        if (actor.role() == ApiUserRole.MULTIMEDIA_OFFICER) {
+            UUID multimediaDepartmentId = departmentAccess.requireSector(DepartmentCode.MULTIMEDIA);
+            if (effectiveDepartmentId == null) {
+                effectiveDepartmentId = multimediaDepartmentId;
+            } else if (!effectiveDepartmentId.equals(multimediaDepartmentId)) {
+                throw new AccessDeniedException("The Multimedia Officer can only access the Multimedia department.");
+            }
+        }
+        List<TrainingSession> listed = effectiveDepartmentId == null
                 ? sessions.findAllNewestFirst()
-                : sessions.findByDepartmentNewestFirst(departmentId);
+                : sessions.findByDepartmentNewestFirst(effectiveDepartmentId);
         Map<UUID, List<TrainingParticipant>> seated = participantsBySession(listed.stream().map(TrainingSession::getId).toList());
         List<SessionResponse> responses = listed.stream()
                 .map(session -> toResponse(session, seated, now))
