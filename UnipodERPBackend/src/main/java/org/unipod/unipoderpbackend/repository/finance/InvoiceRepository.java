@@ -21,8 +21,11 @@ public interface InvoiceRepository extends JpaRepository<Invoice, UUID> {
 
     Optional<Invoice> findByIdAndCustomerEmailIgnoreCase(UUID id, String customerEmail);
 
-    Optional<Invoice> findFirstBySourceTypeAndSourceIdOrderByCreatedAtDesc(
+    Optional<Invoice> findFirstBySourceTypeAndSourceIdOrderByCreatedAtDescIdDesc(
             InvoiceSourceType sourceType, String sourceId);
+
+    java.util.List<Invoice> findAllBySourceTypeAndSourceIdInOrderByCreatedAtDescIdDesc(
+            InvoiceSourceType sourceType, Collection<String> sourceIds);
 
     Page<Invoice> findAllByCustomerEmailIgnoreCaseOrderByCreatedAtDescIdDesc(
             String customerEmail,

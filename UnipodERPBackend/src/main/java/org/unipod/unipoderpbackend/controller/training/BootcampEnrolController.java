@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import org.unipod.unipoderpbackend.dto.training.BootcampResponse;
 import org.unipod.unipoderpbackend.dto.training.EnrollBootcampRequest;
@@ -31,7 +32,10 @@ public class BootcampEnrolController {
     @PostMapping("/{id}/enroll")
     @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR')")
     public BootcampResponse enroll(
-            @PathVariable UUID id, @Valid @RequestBody EnrollBootcampRequest request, Authentication authentication) {
-        return enrolment.enroll(id, request, currentActor.from(authentication));
+            @PathVariable UUID id,
+            @Valid @RequestBody EnrollBootcampRequest request,
+            @RequestHeader(name = "X-Accepted-Rules-Version", required = false) String acceptedRulesVersion,
+            Authentication authentication) {
+        return enrolment.enroll(id, request, acceptedRulesVersion, currentActor.from(authentication));
     }
 }

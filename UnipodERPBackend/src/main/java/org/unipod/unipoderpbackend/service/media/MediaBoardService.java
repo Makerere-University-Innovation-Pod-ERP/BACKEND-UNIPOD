@@ -64,6 +64,7 @@ public class MediaBoardService {
     public MediaBoardRequest changeStatus(UUID id, MediaBoardStatus target, Actor actor) {
         access.requireManage(actor, DepartmentCode.MULTIMEDIA);
         MediaRequest request = lock(id);
+        request.validateMoveTo(target);
         if (target == MediaBoardStatus.SCHEDULED && !paymentStatus.isConfirmed(request)) {
             throw new MediaConflictException(
                     "A request can only be scheduled once Finance confirms payment.");

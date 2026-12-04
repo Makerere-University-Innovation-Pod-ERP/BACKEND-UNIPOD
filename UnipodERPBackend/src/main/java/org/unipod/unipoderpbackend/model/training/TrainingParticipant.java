@@ -220,7 +220,7 @@ public class TrainingParticipant {
     }
 
     public void attachInvoice(UUID invoiceId) {
-        if (fee <= 0 || invoiceId == null) {
+        if (fee <= 0 || invoiceId == null || status != RegistrationStatus.PENDING_PAYMENT || this.invoiceId != null) {
             throw new InvalidTrainingException("A paid registration needs a valid invoice.");
         }
         this.invoiceId = invoiceId;

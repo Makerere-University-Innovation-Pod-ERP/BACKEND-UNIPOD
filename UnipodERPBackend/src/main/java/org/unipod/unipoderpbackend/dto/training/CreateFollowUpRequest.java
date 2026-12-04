@@ -8,7 +8,11 @@ import jakarta.validation.constraints.Min;
 import java.time.LocalDate;
 import org.unipod.unipoderpbackend.model.training.FollowUpPriority;
 
-/** {@code priority} defaults to NORMAL and {@code notes} to empty text; the status always starts as PENDING_FOLLOW_UP. */
+/**
+ * {@code priority} defaults to NORMAL, {@code notes}, {@code programName}, {@code cohort},
+ * {@code outcome}, and {@code nextSteps} default to blank text, {@code progressPercent}
+ * defaults to 0, and the status always starts as PENDING_FOLLOW_UP.
+ */
 public record CreateFollowUpRequest(
         @NotBlank @Size(max = 200) String title,
         @NotBlank @Size(max = 200) String mentee,

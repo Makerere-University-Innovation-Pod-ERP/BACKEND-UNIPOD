@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 import org.unipod.unipoderpbackend.exception.training.InvalidTrainingException;
 import org.unipod.unipoderpbackend.exception.training.TrainingConflictException;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 
 @Entity
 @Table(name = "mentorship_follow_ups")
@@ -41,8 +42,9 @@ public class MentorshipFollowUp {
     @Column(nullable = false, length = 2000)
     private String notes;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "department_code", nullable = false, length = 32)
-    private String departmentCode;
+    private DepartmentCode departmentCode;
 
     @Column(name = "program_name", nullable = false, length = 200)
     private String programName;
@@ -114,6 +116,27 @@ public class MentorshipFollowUp {
             int progressPercent,
             Instant now
     ) {
+        this(id, title, mentee, mentor, scheduledDate, focus, priority, notes,
+                parseDepartmentCode(departmentCode), programName, cohort, outcome, nextSteps, progressPercent, now);
+    }
+
+    public MentorshipFollowUp(
+            UUID id,
+            String title,
+            String mentee,
+            String mentor,
+            LocalDate scheduledDate,
+            String focus,
+            FollowUpPriority priority,
+            String notes,
+            DepartmentCode departmentCode,
+            String programName,
+            String cohort,
+            String outcome,
+            String nextSteps,
+            int progressPercent,
+            Instant now
+    ) {
         if (scheduledDate == null) {
             throw new InvalidTrainingException("A follow-up needs a scheduled date.");
         }
@@ -128,7 +151,10 @@ public class MentorshipFollowUp {
         this.scheduledDate = scheduledDate;
         this.priority = priority == null ? FollowUpPriority.NORMAL : priority;
         this.notes = notes == null ? "" : notes.strip();
-        this.departmentCode = required(departmentCode, "department");
+        if (departmentCode == null) {
+            throw new InvalidTrainingException("The follow-up department is required.");
+        }
+        this.departmentCode = departmentCode;
         this.programName = optional(programName, 200);
         this.cohort = optional(cohort, 200);
         this.outcome = optional(outcome, 1000);
@@ -163,23 +189,40 @@ public class MentorshipFollowUp {
         if (status == FollowUpStatus.COMPLETED) {
             throw new TrainingConflictException("This follow-up is already completed.");
         }
-        status = newStatus;
-        if (newNotes != null) {
-            notes = newNotes.strip();
-        }
-        if (newOutcome != null) {
-            outcome = optional(newOutcome, 1000);
-        }
-        if (newNextSteps != null) {
-            nextSteps = optional(newNextSteps, 1000);
-        }
+        String cleanedNotes = newNotes == null ? notes : newNotes.strip();
+        String cleanedOutcome = newOutcome == null ? outcome : optional(newOutcome, 1000);
+        String cleanedNextSteps = newNextSteps == null ? nextSteps : optional(newNextSteps, 1000);
+        int cleanedProgress = progressPercent;
         if (newProgressPercent != null) {
             if (newProgressPercent < 0 || newProgressPercent > 100) {
                 throw new InvalidTrainingException("Follow-up progress must be between 0 and 100.");
             }
-            progressPercent = newProgressPercent;
+            cleanedProgress = newProgressPercent;
         }
+        if (status == newStatus
+                && notes.equals(cleanedNotes)
+                && outcome.equals(cleanedOutcome)
+                && nextSteps.equals(cleanedNextSteps)
+                && progressPercent == cleanedProgress) {
+            return;
+        }
+        status = newStatus;
+        notes = cleanedNotes;
+        outcome = cleanedOutcome;
+        nextSteps = cleanedNextSteps;
+        progressPercent = cleanedProgress;
         updatedAt = now;
+    }
+
+    private static DepartmentCode parseDepartmentCode(String departmentCode) {
+        if (departmentCode == null || departmentCode.isBlank()) {
+            throw new InvalidTrainingException("The follow-up department is required.");
+        }
+        try {
+            return DepartmentCode.fromPath(departmentCode);
+        } catch (RuntimeException invalidCode) {
+            throw new InvalidTrainingException("Choose a valid follow-up department.");
+        }
     }
 
     private static String required(String value, String field) {
@@ -232,7 +275,7 @@ public class MentorshipFollowUp {
         return notes;
     }
 
-    public String getDepartmentCode() {
+    public DepartmentCode getDepartmentCode() {
         return departmentCode;
     }
 

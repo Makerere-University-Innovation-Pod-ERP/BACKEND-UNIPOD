@@ -26,9 +26,11 @@ public class MediaBoardQueryService {
 
     @Transactional(readOnly = true)
     public List<MediaBoardRequest> requests() {
-        return requests.findBoard().stream()
+        List<MediaRequestRepository.BoardRow> rows = requests.findBoard();
+        var statuses = paymentStatus.statuses(rows.stream().map(MediaRequestRepository.BoardRow::getRequest).toList());
+        return rows.stream()
                 .map(row -> MediaBoardRequest.from(
-                        row.getRequest(), row.getStudio(), paymentStatus.status(row.getRequest()), clock.getZone()))
+                        row.getRequest(), row.getStudio(), statuses.get(row.getRequest().getId()), clock.getZone()))
                 .toList();
     }
 

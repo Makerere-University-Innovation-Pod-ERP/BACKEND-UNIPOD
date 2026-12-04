@@ -17,7 +17,7 @@ import org.unipod.unipoderpbackend.model.auth.AccountKind;
 @Table(name = "training_sessions")
 public class TrainingSession {
     // The frontend does not always send an end time, so a session defaults to a two-hour slot.
-    static final Duration DEFAULT_DURATION = Duration.ofHours(2);
+    public static final Duration DEFAULT_DURATION = Duration.ofHours(2);
 
     @Id
     private UUID id;
@@ -270,7 +270,10 @@ public class TrainingSession {
 
     public int feeFor(AccountKind accountKind) {
         if (safetyCourse) {
-            return fee;
+            if (fee > 0) {
+                return fee;
+            }
+            return accountKind == AccountKind.STUDENT ? studentFee : publicFee;
         }
         return accountKind == AccountKind.STUDENT ? studentFee : publicFee;
     }

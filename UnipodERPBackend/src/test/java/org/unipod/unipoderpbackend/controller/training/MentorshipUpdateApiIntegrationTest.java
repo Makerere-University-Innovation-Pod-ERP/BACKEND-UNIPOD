@@ -101,6 +101,34 @@ class MentorshipUpdateApiIntegrationTest {
     }
 
     @Test
+    void aRealOutcomeChangeIsAuditedWithoutClaimingNotesChanged() throws Exception {
+        MentorshipFollowUp followUp = saved("Same notes");
+
+        mockMvc.perform(update(followUp.getId(),
+                        "{\"status\": \"SCHEDULED\", \"outcome\": \"Prototype validated\"}")
+                        .with(administrator("mentor-admin@test.local")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome").value("Prototype validated"));
+
+        Map<String, Object> after = TrainingFixtures.auditLines(entityManager, jdbcTemplate, followUp.getId()).get(0);
+        assertTrue(after.get("after_value").toString().contains("\"notesChanged\": false"));
+        assertTrue(after.get("after_value").toString().contains("\"detailsChanged\": true"));
+    }
+
+    @Test
+    void anIdenticalUpdateDoesNotCreateAnAuditEntryOrAdvanceTheVersion() throws Exception {
+        MentorshipFollowUp followUp = saved("Keep these");
+
+        mockMvc.perform(update(followUp.getId(),
+                        "{\"status\": \"PENDING_FOLLOW_UP\", \"notes\": \"Keep these\"}")
+                        .with(administrator("mentor-admin@test.local")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.version").value(0));
+
+        assertTrue(TrainingFixtures.auditLines(entityManager, jdbcTemplate, followUp.getId()).isEmpty());
+    }
+
+    @Test
     void blankNotesClearThem() throws Exception {
         MentorshipFollowUp followUp = saved("To be cleared");
 
@@ -227,6 +255,32 @@ class MentorshipUpdateApiIntegrationTest {
         assertTrue(TrainingFixtures.auditLines(entityManager, jdbcTemplate, followUp.getId()).isEmpty());
         entityManager.clear();
         assertEquals(FollowUpStatus.PENDING_FOLLOW_UP, followUps.findById(followUp.getId()).orElseThrow().getStatus());
+    }
+
+    @Test
+    void multimediaOfficerCanUpdateMultimediaFollowUps() throws Exception {
+        MentorshipFollowUp followUp = saved("Open");
+
+        mockMvc.perform(update(followUp.getId(), "{\"status\": \"SCHEDULED\"}")
+                        .with(user("media-officer@test.local").roles("MULTIMEDIA_OFFICER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SCHEDULED"));
+    }
+
+    @Test
+    void multimediaOfficerCannotUpdateFollowUpsFromAnotherDepartment() throws Exception {
+        MentorshipFollowUp followUp = followUps.saveAndFlush(new MentorshipFollowUp(
+                UUID.randomUUID(), "Textile mentorship", "Mentee", "Mentor", LocalDate.of(2026, 12, 5),
+                "Review", null, "Open", org.unipod.unipoderpbackend.model.operations.DepartmentCode.TEXTILE,
+                "", "", "", "", 0, TrainingFixtures.SEEDED_AT));
+
+        mockMvc.perform(update(followUp.getId(), "{\"status\": \"SCHEDULED\"}")
+                        .with(user("media-officer@test.local").roles("MULTIMEDIA_OFFICER")))
+                .andExpect(status().isForbidden());
+
+        entityManager.clear();
+        assertEquals(FollowUpStatus.PENDING_FOLLOW_UP, followUps.findById(followUp.getId()).orElseThrow().getStatus());
+        assertTrue(TrainingFixtures.auditLines(entityManager, jdbcTemplate, followUp.getId()).isEmpty());
     }
 
     @ParameterizedTest

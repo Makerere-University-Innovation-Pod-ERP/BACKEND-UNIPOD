@@ -41,13 +41,24 @@ public class BootcampEnrolService {
 
     @Transactional
     public BootcampResponse enroll(UUID sessionId, EnrollBootcampRequest request, Actor actor) {
+        return enroll(sessionId, request, null, actor);
+    }
+
+    @Transactional
+    public BootcampResponse enroll(
+            UUID sessionId, EnrollBootcampRequest request, String acceptedRulesVersion, Actor actor) {
         access.requireManage(actor, DepartmentCode.TELECOMS);
         UUID telecoms = access.requireSector(DepartmentCode.TELECOMS);
         sessions.findById(sessionId)
                 .filter(session -> telecoms.equals(session.getDepartmentId()))
                 .orElseThrow(TrainingNotFoundException::session);
         training.registerParticipant(sessionId, new RegisterParticipantRequest(
-                request.name(), registrationNumber(request.studentNumber()), DEPARTMENT_NOT_GIVEN, request.email()),
+                request.name(),
+                registrationNumber(request.studentNumber()),
+                DEPARTMENT_NOT_GIVEN,
+                request.email(),
+                null,
+                acceptedRulesVersion),
                 actor);
         TrainingSession session = sessions.findById(sessionId).orElseThrow(TrainingNotFoundException::session);
         return view.view(session);

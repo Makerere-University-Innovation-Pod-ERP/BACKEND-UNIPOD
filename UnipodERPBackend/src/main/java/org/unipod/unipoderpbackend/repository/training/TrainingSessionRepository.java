@@ -39,4 +39,15 @@ public interface TrainingSessionRepository extends JpaRepository<TrainingSession
             @Param("facilityId") UUID facilityId,
             @Param("startsAt") Instant startsAt,
             @Param("endsAt") Instant endsAt);
+
+    @Query("""
+            select (count(s) > 0) from TrainingSession s
+            where lower(s.facilitator) = lower(trim(:facilitator))
+              and s.startsAt < :endsAt
+              and s.endsAt > :startsAt
+            """)
+    boolean existsInstructorConflict(
+            @Param("facilitator") String facilitator,
+            @Param("startsAt") Instant startsAt,
+            @Param("endsAt") Instant endsAt);
 }

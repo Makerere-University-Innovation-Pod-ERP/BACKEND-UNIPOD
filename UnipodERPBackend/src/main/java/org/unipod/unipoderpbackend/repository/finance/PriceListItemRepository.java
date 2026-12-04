@@ -16,4 +16,13 @@ public interface PriceListItemRepository extends JpaRepository<PriceListItem, UU
             order by item.service, item.id
             """)
     List<PriceListItem> search(@Param("departmentId") UUID departmentId, @Param("status") PriceItemStatus status);
+
+    @Query("""
+            select item from PriceListItem item
+            where item.departmentId in :departmentIds
+              and (:status is null or item.status = :status)
+            order by item.service, item.id
+            """)
+    List<PriceListItem> searchByDepartmentIds(
+            @Param("departmentIds") List<UUID> departmentIds, @Param("status") PriceItemStatus status);
 }

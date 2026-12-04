@@ -11,19 +11,50 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.unipod.unipoderpbackend.dto.operations.MediaDeliverRequest;
 import org.unipod.unipoderpbackend.dto.operations.MediaRequestCreateRequest;
+import org.unipod.unipoderpbackend.dto.operations.MediaRequestQuoteRequest;
+import org.unipod.unipoderpbackend.dto.finance.PriceListItemResponse;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
+import org.unipod.unipoderpbackend.security.CurrentActor;
+import org.unipod.unipoderpbackend.service.operations.DepartmentAccess;
 import org.unipod.unipoderpbackend.service.operations.MediaRequestService;
 
 @RestController
 @RequestMapping("/media/requests")
 public class MediaRequestController {
     private final MediaRequestService media;
-    public MediaRequestController(MediaRequestService media) { this.media = media; }
+    private final DepartmentAccess departmentAccess;
+    private final CurrentActor currentActor;
+
+    public MediaRequestController(
+            MediaRequestService media,
+            DepartmentAccess departmentAccess,
+            CurrentActor currentActor) {
+        this.media = media;
+        this.departmentAccess = departmentAccess;
+        this.currentActor = currentActor;
+    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','MULTIMEDIA_OFFICER')")
     public Map<String, Object> create(@RequestBody @Valid MediaRequestCreateRequest request, Authentication auth) {
         return media.create(request, auth.getName());
+    }
+
+    @GetMapping("/quote-options")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','MULTIMEDIA_OFFICER','FINANCE_OFFICER')")
+    public List<PriceListItemResponse> quoteOptions() {
+        return media.quoteOptions();
+    }
+
+    @PostMapping("/{id}/quote")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','MULTIMEDIA_OFFICER','FINANCE_OFFICER')")
+    public Map<String, Object> quote(
+            @PathVariable UUID id,
+            @RequestBody @Valid MediaRequestQuoteRequest request,
+            Authentication auth) {
+        departmentAccess.require(currentActor.from(auth), DepartmentCode.MULTIMEDIA);
+        return media.quote(id, request, auth.getName());
     }
 
     @GetMapping

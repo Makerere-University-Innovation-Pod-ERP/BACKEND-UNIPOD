@@ -27,6 +27,7 @@ import org.unipod.unipoderpbackend.dto.equipment.ApproveLoanRequest;
 import org.unipod.unipoderpbackend.dto.equipment.CreateEquipmentRequest;
 import org.unipod.unipoderpbackend.dto.equipment.CreateMachineRequest;
 import org.unipod.unipoderpbackend.dto.equipment.DeclineLoanRequest;
+import org.unipod.unipoderpbackend.dto.equipment.EquipmentFaultResponse;
 import org.unipod.unipoderpbackend.dto.equipment.EquipmentResponse;
 import org.unipod.unipoderpbackend.dto.equipment.LoanResponse;
 import org.unipod.unipoderpbackend.dto.equipment.MachineFaultReportResponse;
@@ -38,6 +39,7 @@ import org.unipod.unipoderpbackend.dto.equipment.ReportMachineRequest;
 import org.unipod.unipoderpbackend.dto.equipment.RequestLoanRequest;
 import org.unipod.unipoderpbackend.dto.equipment.ReturnLoanRequest;
 import org.unipod.unipoderpbackend.dto.equipment.TelecomsEquipmentResponse;
+import org.unipod.unipoderpbackend.dto.equipment.UpdateEquipmentRepairRequest;
 import org.unipod.unipoderpbackend.dto.stock.CncStockMovementResponse;
 import org.unipod.unipoderpbackend.dto.stock.CncStockResponse;
 import org.unipod.unipoderpbackend.dto.stock.CreateStockItemRequest;
@@ -51,6 +53,7 @@ import org.unipod.unipoderpbackend.dto.stock.TextileStockResponse;
 import org.unipod.unipoderpbackend.dto.stock.UpdateMinimumRequest;
 import org.unipod.unipoderpbackend.model.equipment.EquipmentState;
 import org.unipod.unipoderpbackend.model.equipment.FaultKind;
+import org.unipod.unipoderpbackend.model.equipment.FaultRepairStatus;
 import org.unipod.unipoderpbackend.model.equipment.LoanStatus;
 import org.unipod.unipoderpbackend.model.equipment.MachineState;
 import org.unipod.unipoderpbackend.model.stock.StockMovementType;
@@ -89,6 +92,10 @@ class EquipmentOpenApiContractTest {
                 Set.of("201", "400", "401", "403", "409", "422"));
         assertOperation("/operations/equipment/report-fault", "post", "Equipment", "reportMultimediaEquipmentFault", REPORT,
                 withOk("200", MUTATION_ERRORS));
+        assertOperation("/operations/equipment/{id}/faults", "get", "Equipment", "listMultimediaEquipmentFaults", READ,
+                Set.of("200", "400", "401", "403", "404"));
+        assertOperation("/operations/equipment/faults/{faultId}", "patch", "Equipment", "updateMultimediaEquipmentRepair", MANAGE,
+                Set.of("200", "400", "401", "403", "404", "409", "422"));
         assertOperation("/operations/equipment/{id}/mark-working", "post", "Equipment", "markMultimediaEquipmentWorking",
                 MANAGE, Set.of("200", "400", "401", "403", "404", "409", "422"));
         assertOperation("/telecoms/equipment/{id}/mark-working", "post", "Equipment", "markTelecomsEquipmentWorking",
@@ -147,6 +154,7 @@ class EquipmentOpenApiContractTest {
         assertEquals(names(EquipmentState.values()), enumValues("EquipmentState"));
         assertEquals(names(MachineState.values()), enumValues("MachineState"));
         assertEquals(names(FaultKind.values()), enumValues("FaultKind"));
+        assertEquals(names(FaultRepairStatus.values()), enumValues("FaultRepairStatus"));
         assertEquals(names(StockMovementType.values()), enumValues("StockMovementType"));
         // APPROVED is deliberately not a status the API sends (D-043).
         assertEquals(names(LoanStatus.values()), enumValues("LoanStatus"));
@@ -156,6 +164,7 @@ class EquipmentOpenApiContractTest {
     void requestSchemasListExactlyTheFieldsTheRequestsAccept() {
         assertEquals(components(CreateEquipmentRequest.class), schemaProperties("CreateEquipmentRequest"));
         assertEquals(components(ReportEquipmentFaultRequest.class), schemaProperties("ReportEquipmentFaultRequest"));
+        assertEquals(components(UpdateEquipmentRepairRequest.class), schemaProperties("UpdateEquipmentRepairRequest"));
         assertEquals(components(RequestLoanRequest.class), schemaProperties("RequestLoanRequest"));
         assertEquals(components(ApproveLoanRequest.class), schemaProperties("ApproveLoanRequest"));
         assertEquals(components(DeclineLoanRequest.class), schemaProperties("DeclineLoanRequest"));
@@ -177,6 +186,7 @@ class EquipmentOpenApiContractTest {
         Map<String, Class<? extends Record>> requests = new java.util.LinkedHashMap<>();
         requests.put("CreateEquipmentRequest", CreateEquipmentRequest.class);
         requests.put("ReportEquipmentFaultRequest", ReportEquipmentFaultRequest.class);
+        requests.put("UpdateEquipmentRepairRequest", UpdateEquipmentRepairRequest.class);
         requests.put("RequestLoanRequest", RequestLoanRequest.class);
         requests.put("ApproveLoanRequest", ApproveLoanRequest.class);
         requests.put("DeclineLoanRequest", DeclineLoanRequest.class);
@@ -227,6 +237,7 @@ class EquipmentOpenApiContractTest {
     @Test
     void responseSchemasListExactlyTheFieldsTheApiReturns() {
         assertEquals(components(EquipmentResponse.class), schemaProperties("EquipmentItem"));
+        assertEquals(components(EquipmentFaultResponse.class), schemaProperties("EquipmentFault"));
         assertEquals(components(TelecomsEquipmentResponse.class), schemaProperties("TelecomsEquipmentItem"));
         assertEquals(components(LoanResponse.class), schemaProperties("EquipmentLoan"));
         assertEquals(components(LoanResponse.ManagerApproval.class), schemaProperties("LoanManagerApproval"));
@@ -243,7 +254,7 @@ class EquipmentOpenApiContractTest {
 
     @Test
     void requiredFieldsOfEveryResponseSchemaAreAllOfItsFields() {
-        for (String name : List.of("EquipmentItem", "TelecomsEquipmentItem", "EquipmentLoan", "LoanManagerApproval",
+        for (String name : List.of("EquipmentItem", "EquipmentFault", "TelecomsEquipmentItem", "EquipmentLoan", "LoanManagerApproval",
                 "Machine", "MachineFaultReportResult", "StockItem", "CncStockMovement", "CncStockList",
                 "TelecomsStockMovement", "TextileStockMovement", "TextileStockList")) {
             assertEquals(schemaProperties(name), schemaRequired(name), name);

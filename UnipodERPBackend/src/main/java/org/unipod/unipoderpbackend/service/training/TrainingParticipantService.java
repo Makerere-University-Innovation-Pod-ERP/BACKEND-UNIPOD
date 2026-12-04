@@ -16,6 +16,7 @@ import org.unipod.unipoderpbackend.model.audit.AuditEvent;
 import org.unipod.unipoderpbackend.model.authorization.Actor;
 import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
 import org.unipod.unipoderpbackend.model.finance.InvoiceStatus;
+import org.unipod.unipoderpbackend.model.finance.InvoiceSourceType;
 import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.model.operations.MachineBookingEligibility;
 import org.unipod.unipoderpbackend.model.training.AttendanceStatus;
@@ -94,25 +95,43 @@ public class TrainingParticipantService {
     @Transactional
     public SessionResponse confirmPayment(UUID sessionId, UUID participantId, Actor actor) {
         Registration registration = lock(sessionId, participantId, actor);
-        UUID invoiceId = registration.participant().getInvoiceId();
-        boolean paid = invoiceId != null && invoices.findById(invoiceId)
-                .map(invoice -> invoice.getStatus() == InvoiceStatus.PAID
-                        || invoice.getStatus() == InvoiceStatus.RECEIPTED)
+        TrainingParticipant participant = registration.participant();
+        if (participant.getStatus() != RegistrationStatus.PENDING_PAYMENT) {
+            throw new TrainingConflictException("This registration is not waiting for payment.");
+        }
+        UUID invoiceId = participant.getInvoiceId();
+        var invoice = invoiceId == null
+                ? findLegacyInvoice(participant)
+                : invoices.findById(invoiceId);
+        boolean paid = invoice
+                .map(linkedInvoice -> linkedInvoice.getStatus() == InvoiceStatus.PAID
+                        || linkedInvoice.getStatus() == InvoiceStatus.RECEIPTED)
                 .orElse(false);
         if (!paid) {
             throw new TrainingConflictException(
                     "Finance must verify the registration's payment proof before confirming the seat.");
         }
         Instant now = clock.instant();
-        String before = registration.participant().getStatus().name();
-        registration.participant().confirmPayment(now);
-        participants.saveAndFlush(registration.participant());
+        String before = participant.getStatus().name();
+        if (participant.getInvoiceId() == null) {
+            participant.attachInvoice(invoice.orElseThrow().getId());
+        }
+        participant.confirmPayment(now);
+        participants.saveAndFlush(participant);
         record(actor, "training.participant.payment_confirmed", registration,
                 Map.of("status", before),
-                Map.of("status", registration.participant().getStatus().name(),
+                Map.of("status", participant.getStatus().name(),
                         "sessionId", sessionId.toString(),
-                "fee", registration.participant().getFee()));
+                "fee", participant.getFee()));
         return view(registration.session(), now);
+    }
+
+    private java.util.Optional<org.unipod.unipoderpbackend.model.finance.Invoice> findLegacyInvoice(
+            TrainingParticipant participant) {
+        List<org.unipod.unipoderpbackend.model.finance.Invoice> matching = invoices
+                .findAllBySourceTypeAndSourceIdInOrderByCreatedAtDescIdDesc(
+                        InvoiceSourceType.SESSION, List.of(participant.getId().toString()));
+        return matching.size() == 1 ? java.util.Optional.of(matching.get(0)) : java.util.Optional.empty();
     }
 
     @Transactional

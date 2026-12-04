@@ -1,0 +1,93 @@
+package org.unipod.unipoderpbackend.controller.media;
+
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+@SpringBootTest
+@AutoConfigureMockMvc
+@Transactional
+class MediaContractApiAuthorizationIntegrationTest {
+    private static final String[] CONTRACT_READ_CREATE_ROLES = {
+            "ADMINISTRATOR", "INNOVATION_COORDINATOR", "DEPARTMENT_COORDINATOR",
+            "SECTOR_OFFICER", "FINANCE_OFFICER", "MULTIMEDIA_OFFICER"
+    };
+    private static final String[] CONTRACT_STATUS_ROLES = {
+            "ADMINISTRATOR", "INNOVATION_COORDINATOR", "DEPARTMENT_COORDINATOR",
+            "SECTOR_OFFICER", "MULTIMEDIA_OFFICER"
+    };
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Autowired
+    private ObjectMapper mapper;
+
+    @Test
+    void listCreateAndStatusEnforceTheirDocumentedRoleSets() throws Exception {
+        for (String role : CONTRACT_READ_CREATE_ROLES) {
+            mockMvc.perform(get("/media/contracts").with(as(role))).andExpect(status().isOk());
+            mockMvc.perform(post("/media/contracts").with(as(role))
+                            .contentType(MediaType.APPLICATION_JSON).content(contractBody()))
+                    .andExpect(status().isCreated());
+        }
+        for (String role : new String[] {"RECEPTIONIST", "OBSERVER", "SUBMITTER"}) {
+            mockMvc.perform(get("/media/contracts").with(as(role))).andExpect(status().isForbidden());
+            mockMvc.perform(post("/media/contracts").with(as(role))
+                            .contentType(MediaType.APPLICATION_JSON).content(contractBody()))
+                    .andExpect(status().isForbidden());
+        }
+
+        for (String role : CONTRACT_STATUS_ROLES) {
+            UUID contractId = createContract();
+            mockMvc.perform(patch("/media/contracts/{id}/status", contractId).with(as(role))
+                            .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CANCELLED\"}"))
+                    .andExpect(status().isOk());
+        }
+        UUID financeContract = createContract();
+        mockMvc.perform(patch("/media/contracts/{id}/status", financeContract).with(as("FINANCE_OFFICER"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CANCELLED\"}"))
+                .andExpect(status().isForbidden());
+        UUID receptionContract = createContract();
+        mockMvc.perform(patch("/media/contracts/{id}/status", receptionContract).with(as("RECEPTIONIST"))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CANCELLED\"}"))
+                .andExpect(status().isForbidden());
+    }
+
+    private UUID createContract() throws Exception {
+        MvcResult result = mockMvc.perform(post("/media/contracts").with(as("ADMINISTRATOR"))
+                        .contentType(MediaType.APPLICATION_JSON).content(contractBody()))
+                .andExpect(status().isCreated())
+                .andReturn();
+        JsonNode response = mapper.readTree(result.getResponse().getContentAsString());
+        UUID id = UUID.fromString(response.get("id").asString());
+        assertNotNull(id);
+        return id;
+    }
+
+    private static String contractBody() {
+        return """
+                {"client":"Client","event_name":"Media event","event_date":"2027-01-15",
+                 "agreed_price":1000,"currency":"UGX","generate_invoices":false}
+                """;
+    }
+
+    private static org.springframework.test.web.servlet.request.RequestPostProcessor as(String role) {
+        return user("contract-" + UUID.randomUUID() + "@test.local").roles(role);
+    }
+}

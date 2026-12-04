@@ -5,7 +5,10 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.exception.training.TrainingConflictException;
 import org.unipod.unipoderpbackend.model.rules.DepartmentRule;
 import org.unipod.unipoderpbackend.model.rules.RuleScope;
@@ -14,12 +17,17 @@ import org.unipod.unipoderpbackend.repository.rules.DepartmentRuleRepository;
 @Service
 public class RuleAcceptanceService {
     private final DepartmentRuleRepository rules;
+    private final JdbcTemplate jdbcTemplate;
 
-    public RuleAcceptanceService(DepartmentRuleRepository rules) {
+    public RuleAcceptanceService(DepartmentRuleRepository rules, JdbcTemplate jdbcTemplate) {
         this.rules = rules;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
+    @Transactional(propagation = Propagation.MANDATORY)
     public void requireCurrentAcceptance(UUID sectorId, String acceptedRulesVersion) {
+        // Keep rule publication/edits from changing the required set between validation and registration commit.
+        jdbcTemplate.execute("LOCK TABLE department_rules IN SHARE MODE");
         String current = rules.findAllByPublishedTrueAndMustAcceptTrue().stream()
                 .filter(rule -> rule.getScope() == RuleScope.GENERAL
                         || rule.getScope() == RuleScope.SECTOR && sectorId.equals(rule.getScopeId()))
@@ -30,7 +38,7 @@ public class RuleAcceptanceService {
             return;
         }
         String expected = fingerprint(current);
-        if (!expected.equals(acceptedRulesVersion)) {
+        if (acceptedRulesVersion == null || !expected.equalsIgnoreCase(acceptedRulesVersion)) {
             throw new TrainingConflictException(
                     "Accept the current published department rules before registering.");
         }

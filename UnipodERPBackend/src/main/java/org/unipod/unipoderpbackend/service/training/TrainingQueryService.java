@@ -49,7 +49,7 @@ public class TrainingQueryService {
     }
 
     /**
-     * @param departmentId optional filter; follow-ups are not department-owned, so they are never filtered
+     * @param departmentId optional session filter; Multimedia officers see only their department's follow-ups
      */
     @Transactional(readOnly = true)
     public TrainingOverviewResponse overview(UUID departmentId, Actor actor) {
@@ -71,7 +71,7 @@ public class TrainingQueryService {
         long totalSeats = open.stream().mapToLong(SessionResponse::capacity).sum();
 
         List<MentorshipFollowUp> allFollowUps = actor.role() == ApiUserRole.MULTIMEDIA_OFFICER
-                ? followUps.findByDepartmentCodeOrderByScheduledDateAscIdAsc("MULTIMEDIA")
+                ? followUps.findByDepartmentCodeOrderByScheduledDateAscIdAsc(DepartmentCode.MULTIMEDIA)
                 : followUps.findAllInScheduleOrder();
         long unfinished = allFollowUps.stream().filter(followUp -> followUp.getStatus() != FollowUpStatus.COMPLETED).count();
         return new TrainingOverviewResponse(
