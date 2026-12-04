@@ -62,8 +62,13 @@ class DepartmentOpenApiContractTest {
     private static final Set<String> READ = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "TEXTILE_DOMAIN_OWNER",
             "INNOVATION_COORDINATOR", "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER",
             "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER");
+    private static final Set<String> TELECOMS_BOOTCAMP_READ = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR",
+            "TELECOMS_DOMAIN_OWNER", "INNOVATION_COORDINATOR", "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER",
+            "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER");
     private static final Set<String> MULTIMEDIA_READ = withRole(READ, "MULTIMEDIA_OFFICER");
     private static final Set<String> MANAGE = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "TEXTILE_DOMAIN_OWNER");
+    private static final Set<String> TELECOMS_BOOTCAMP_MANAGE =
+            Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "TELECOMS_DOMAIN_OWNER");
     private static final Set<String> MEDIA_MANAGE = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "MULTIMEDIA_OFFICER");
     private static final Set<String> WRITE_ERRORS = Set.of("400", "401", "403", "404", "409", "422");
 
@@ -123,12 +128,14 @@ class DepartmentOpenApiContractTest {
                 Set.of("200", "400", "401", "403", "422"));
         assertOperation("/telecoms/lab-bookings", "post", "createLabBooking", "Telecoms", MANAGE,
                 Set.of("201", "400", "401", "403", "409", "422"));
-        assertOperation("/telecoms/bootcamps", "get", "listBootcamps", "Telecoms", READ, Set.of("200", "401", "403"));
-        assertOperation("/telecoms/bootcamps", "post", "createBootcamp", "Telecoms", MANAGE,
+        assertOperation("/telecoms/bootcamps", "get", "listBootcamps", "Telecoms", TELECOMS_BOOTCAMP_READ,
+                Set.of("200", "401", "403"));
+        assertOperation("/telecoms/bootcamps", "post", "createBootcamp", "Telecoms", TELECOMS_BOOTCAMP_MANAGE,
                 Set.of("201", "400", "401", "403", "409", "422"));
-        assertOperation("/telecoms/bootcamps/{id}/enroll", "post", "enrollInBootcamp", "Telecoms", MANAGE, with("200"));
-        assertOperation("/telecoms/bootcamps/{id}/attendance", "post", "saveBootcampAttendance", "Telecoms", MANAGE,
-                with("200"));
+        assertOperation("/telecoms/bootcamps/{id}/enroll", "post", "enrollInBootcamp", "Telecoms",
+                TELECOMS_BOOTCAMP_MANAGE, with("200"));
+        assertOperation("/telecoms/bootcamps/{id}/attendance", "post", "saveBootcampAttendance", "Telecoms",
+                TELECOMS_BOOTCAMP_MANAGE, with("200"));
     }
 
     @Test

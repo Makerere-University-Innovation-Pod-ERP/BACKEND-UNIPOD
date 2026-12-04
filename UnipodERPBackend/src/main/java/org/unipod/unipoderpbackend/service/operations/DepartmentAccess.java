@@ -42,6 +42,12 @@ public class DepartmentAccess {
             }
             return;
         }
+        if (actor.role() == ApiUserRole.TELECOMS_DOMAIN_OWNER) {
+            if (department != DepartmentCode.TELECOMS) {
+                throw new AccessDeniedException("The Telecoms Domain Owner can only access the Telecoms department.");
+            }
+            return;
+        }
         if (!isDepartmentScopedManager(actor.role())) {
             return;
         }
@@ -66,6 +72,12 @@ public class DepartmentAccess {
         if (actor.role() == ApiUserRole.TEXTILE_DOMAIN_OWNER) {
             if (department != DepartmentCode.TEXTILE || !departmentsOf(actor).contains(department)) {
                 throw new AccessDeniedException("You can only manage your own department.");
+            }
+            return;
+        }
+        if (actor.role() == ApiUserRole.TELECOMS_DOMAIN_OWNER) {
+            if (department != DepartmentCode.TELECOMS) {
+                throw new AccessDeniedException("The Telecoms Domain Owner can only manage the Telecoms department.");
             }
             return;
         }

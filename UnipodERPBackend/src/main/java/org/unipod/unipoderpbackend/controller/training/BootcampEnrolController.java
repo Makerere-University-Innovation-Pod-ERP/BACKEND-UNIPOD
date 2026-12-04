@@ -30,7 +30,7 @@ public class BootcampEnrolController {
     }
 
     @PostMapping("/{id}/enroll")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR', 'TELECOMS_DOMAIN_OWNER')")
     public BootcampResponse enroll(
             @PathVariable UUID id,
             @Valid @RequestBody EnrollBootcampRequest request,
