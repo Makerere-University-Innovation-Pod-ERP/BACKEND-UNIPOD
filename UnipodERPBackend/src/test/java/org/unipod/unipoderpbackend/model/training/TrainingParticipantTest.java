@@ -38,6 +38,26 @@ class TrainingParticipantTest {
     }
 
     @Test
+    void aPaidInvoiceCanOnlyBeAttachedOnceToAPendingRegistration() {
+        TrainingParticipant participant = register(50_000);
+        UUID invoiceId = UUID.randomUUID();
+
+        participant.attachInvoice(invoiceId);
+
+        assertEquals(invoiceId, participant.getInvoiceId());
+        assertThrows(InvalidTrainingException.class, () -> participant.attachInvoice(UUID.randomUUID()));
+        assertThrows(InvalidTrainingException.class, () -> register(0).attachInvoice(UUID.randomUUID()));
+    }
+
+    @Test
+    void aCancelledRegistrationCannotBeLinkedToAnInvoice() {
+        TrainingParticipant participant = register(50_000);
+        participant.cancel(LATER);
+
+        assertThrows(InvalidTrainingException.class, () -> participant.attachInvoice(UUID.randomUUID()));
+    }
+
+    @Test
     void startsUnmarkedAndNotPassedWithTheRegistrationTime() {
         TrainingParticipant participant = register(0);
 

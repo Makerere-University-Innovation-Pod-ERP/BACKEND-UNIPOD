@@ -137,6 +137,10 @@ public class PriceListService {
             throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "Quantity must be at least 1.");
         }
         PriceListItem item = requireActive(priceItemId);
+        if (item.getPriceUgx() == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "A free service does not need an invoice.");
+        }
         String department = departments.requireActive(item.getDepartmentId()).getName();
         String description = "%s x %d (%s)".formatted(
                 item.getService(), quantity, item.getUnit().name().toLowerCase(Locale.ROOT).replace('_', ' '));

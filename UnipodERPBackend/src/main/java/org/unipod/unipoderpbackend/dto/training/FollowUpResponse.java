@@ -6,6 +6,7 @@ import org.unipod.unipoderpbackend.model.training.FollowUpPriority;
 import org.unipod.unipoderpbackend.model.training.FollowUpStatus;
 import org.unipod.unipoderpbackend.model.training.MentorshipFollowUp;
 
+/** A mentorship follow-up with its current optimistic-lock version for safe edits. */
 public record FollowUpResponse(
         UUID id,
         String title,

@@ -19,6 +19,8 @@ import org.unipod.unipoderpbackend.dto.booking.CreateFacilityRequest;
 import org.unipod.unipoderpbackend.dto.booking.FacilityResponse;
 import org.unipod.unipoderpbackend.dto.booking.UpdateFacilitySafetyPassRequest;
 import org.unipod.unipoderpbackend.dto.booking.UpdateFacilityStatusRequest;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
+import org.unipod.unipoderpbackend.repository.operations.DepartmentLookup;
 import org.unipod.unipoderpbackend.service.booking.FacilityService;
 
 @RestController
@@ -26,9 +28,11 @@ import org.unipod.unipoderpbackend.service.booking.FacilityService;
 @Validated
 public class FacilityController {
     private final FacilityService facilities;
+    private final DepartmentLookup departments;
 
-    public FacilityController(FacilityService facilities) {
+    public FacilityController(FacilityService facilities, DepartmentLookup departments) {
         this.facilities = facilities;
+        this.departments = departments;
     }
 
     @GetMapping
@@ -38,7 +42,7 @@ public class FacilityController {
     public List<FacilityResponse> list(Authentication authentication) {
         if (authentication.getAuthorities().stream()
                 .anyMatch(authority -> authority.getAuthority().equals("ROLE_MULTIMEDIA_OFFICER"))) {
-            return facilities.listForDepartment("MULTIMEDIA");
+            return facilities.listByIds(departments.facilityIds(DepartmentCode.MULTIMEDIA));
         }
         return facilities.list();
     }

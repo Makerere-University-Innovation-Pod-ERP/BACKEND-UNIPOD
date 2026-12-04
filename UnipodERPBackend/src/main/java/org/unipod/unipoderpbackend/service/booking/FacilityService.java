@@ -44,6 +44,16 @@ public class FacilityService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<FacilityResponse> listByIds(List<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return facilities.findAllByIdInOrderByNameAsc(ids).stream()
+                .map(FacilityResponse::from)
+                .toList();
+    }
+
     @Transactional
     public FacilityResponse create(CreateFacilityRequest request, String actor) {
         String name = request.name().trim();

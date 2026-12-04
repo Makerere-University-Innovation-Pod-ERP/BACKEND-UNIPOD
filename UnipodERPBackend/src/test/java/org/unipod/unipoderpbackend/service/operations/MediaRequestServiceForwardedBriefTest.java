@@ -14,13 +14,17 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.unipod.unipoderpbackend.model.sector.Sector;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionCategory;
 import org.unipod.unipoderpbackend.model.submission.SubmissionForwardedEvent;
 import org.unipod.unipoderpbackend.repository.operations.DepartmentOrderRepository;
+import org.unipod.unipoderpbackend.repository.operations.DepartmentLookup;
 import org.unipod.unipoderpbackend.repository.operations.MediaRequestRepository;
+import org.unipod.unipoderpbackend.repository.finance.PriceListItemRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
+import org.unipod.unipoderpbackend.service.finance.PriceListService;
 import org.unipod.unipoderpbackend.service.notification.NotificationService;
 import org.unipod.unipoderpbackend.service.submission.CaseFileService;
 import tools.jackson.databind.ObjectMapper;
@@ -30,6 +34,7 @@ class MediaRequestServiceForwardedBriefTest {
     private static final Instant NOW = Instant.parse("2026-11-12T05:00:00Z");
 
     private final MediaRequestRepository mediaRequests = mock(MediaRequestRepository.class);
+    private final DepartmentLookup departments = mock(DepartmentLookup.class);
     private final MediaRequestService service = new MediaRequestService(
             mediaRequests,
             mock(SubmissionRepository.class),
@@ -38,7 +43,10 @@ class MediaRequestServiceForwardedBriefTest {
             mock(NotificationService.class),
             mock(AuditTrail.class),
             mock(ObjectMapper.class),
-            Clock.fixed(NOW, ZoneOffset.UTC));
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            mock(PriceListItemRepository.class),
+            mock(PriceListService.class),
+            departments);
 
     @Test
     void forwardingAServiceBriefToMultimediaCreatesARequestedBoardItem() {
@@ -51,6 +59,7 @@ class MediaRequestServiceForwardedBriefTest {
         when(submission.getTitle()).thenReturn("Podcast interview");
         when(submission.getServiceRequested()).thenReturn("Podcast production");
         when(sector.getName()).thenReturn("Multimedia");
+        when(departments.isSectorName(DepartmentCode.MULTIMEDIA, "Multimedia")).thenReturn(true);
         when(mediaRequests.existsByBriefId(briefId)).thenReturn(false);
         when(mediaRequests.nextCodeSeq()).thenReturn(10L);
 
@@ -66,11 +75,43 @@ class MediaRequestServiceForwardedBriefTest {
     }
 
     @Test
-    void doesNotCreateMediaRequestsForOtherDepartmentsOrNonServiceBriefs() {
+    void recognizesMultimediaSectorAliasesUsingDepartmentLookupRules() {
+        UUID briefId = UUID.randomUUID();
+        Submission submission = mock(Submission.class);
+        Sector sector = mock(Sector.class);
+        when(submission.getId()).thenReturn(briefId);
+        when(submission.getCategory()).thenReturn(SubmissionCategory.SERVICE_REQUEST);
+        when(sector.getName()).thenReturn(" Media ");
+        when(departments.isSectorName(DepartmentCode.MULTIMEDIA, " Media ")).thenReturn(true);
+        when(mediaRequests.existsByBriefId(briefId)).thenReturn(false);
+        when(mediaRequests.nextCodeSeq()).thenReturn(11L);
+
+        service.createFromForwardedMultimediaBrief(
+                new SubmissionForwardedEvent(submission, sector, "reception@test.local", NOW));
+
+        verify(mediaRequests).saveAndFlush(any(MediaRequest.class));
+    }
+
+    @Test
+    void doesNotCreateMediaRequestsForNonServiceBriefs() {
         Submission submission = mock(Submission.class);
         Sector sector = mock(Sector.class);
         when(submission.getCategory()).thenReturn(SubmissionCategory.GENERAL);
         when(sector.getName()).thenReturn("Textile");
+
+        service.createFromForwardedMultimediaBrief(
+                new SubmissionForwardedEvent(submission, sector, "reception@test.local", NOW));
+
+        verify(mediaRequests, never()).saveAndFlush(any(MediaRequest.class));
+    }
+
+    @Test
+    void doesNotCreateMediaRequestsForNonMultimediaDepartments() {
+        Submission submission = mock(Submission.class);
+        Sector sector = mock(Sector.class);
+        when(submission.getCategory()).thenReturn(SubmissionCategory.SERVICE_REQUEST);
+        when(sector.getName()).thenReturn("Textile");
+        when(departments.isSectorName(DepartmentCode.MULTIMEDIA, "Textile")).thenReturn(false);
 
         service.createFromForwardedMultimediaBrief(
                 new SubmissionForwardedEvent(submission, sector, "reception@test.local", NOW));

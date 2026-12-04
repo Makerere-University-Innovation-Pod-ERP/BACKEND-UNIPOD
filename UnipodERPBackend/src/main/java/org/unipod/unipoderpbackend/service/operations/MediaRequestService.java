@@ -12,25 +12,34 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.dto.operations.MediaDeliverRequest;
 import org.unipod.unipoderpbackend.dto.operations.MediaRequestCreateRequest;
+import org.unipod.unipoderpbackend.dto.operations.MediaRequestQuoteRequest;
+import org.unipod.unipoderpbackend.dto.finance.PriceListItemResponse;
 import org.unipod.unipoderpbackend.dto.submission.CaseTransitionRequest;
 import org.unipod.unipoderpbackend.exception.operations.OperationsNotFoundException;
 import org.unipod.unipoderpbackend.exception.operations.InvalidOperationsRequestException;
 import org.unipod.unipoderpbackend.exception.operations.OperationsConflictException;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.model.operations.DepartmentOrder;
 import org.unipod.unipoderpbackend.repository.operations.DepartmentOrderRepository;
+import org.unipod.unipoderpbackend.repository.operations.DepartmentLookup;
 import org.unipod.unipoderpbackend.model.notification.NotificationEvent;
 import org.unipod.unipoderpbackend.model.notification.NotificationType;
 import org.unipod.unipoderpbackend.model.operations.MediaRequest;
+import org.unipod.unipoderpbackend.model.finance.InvoiceSourceType;
+import org.unipod.unipoderpbackend.model.finance.PriceItemStatus;
+import org.unipod.unipoderpbackend.model.finance.PriceListItem;
 import org.unipod.unipoderpbackend.model.submission.CaseStage;
 import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionCategory;
 import org.unipod.unipoderpbackend.model.submission.SubmissionForwardedEvent;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
 import org.unipod.unipoderpbackend.repository.operations.MediaRequestRepository;
+import org.unipod.unipoderpbackend.repository.finance.PriceListItemRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
 import org.unipod.unipoderpbackend.service.notification.NotificationService;
 import org.unipod.unipoderpbackend.service.submission.CaseFileService;
+import org.unipod.unipoderpbackend.service.finance.PriceListService;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -46,12 +55,20 @@ public class MediaRequestService {
     private final AuditTrail auditTrail;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final PriceListItemRepository priceListItems;
+    private final PriceListService priceList;
+    private final DepartmentLookup departments;
     public MediaRequestService(MediaRequestRepository mediaRequests, SubmissionRepository submissions,
                                CaseFileService caseFiles, DepartmentOrderRepository orders,
-                               NotificationService notifications, AuditTrail auditTrail, ObjectMapper mapper, Clock clock) {
+                               NotificationService notifications, AuditTrail auditTrail, ObjectMapper mapper, Clock clock,
+                               PriceListItemRepository priceListItems, PriceListService priceList,
+                               DepartmentLookup departments) {
         this.mediaRequests = mediaRequests; this.submissions = submissions; this.caseFiles = caseFiles;
         this.orders = orders; this.notifications = notifications;
         this.auditTrail = auditTrail; this.mapper = mapper; this.clock = clock;
+        this.priceListItems = priceListItems;
+        this.priceList = priceList;
+        this.departments = departments;
     }
 
     @Transactional
@@ -96,10 +113,11 @@ public class MediaRequestService {
     public void createFromForwardedMultimediaBrief(SubmissionForwardedEvent event) {
         Submission submission = event.submission();
         if (submission.getCategory() != SubmissionCategory.SERVICE_REQUEST
-                || !"MULTIMEDIA".equalsIgnoreCase(event.sector().getName())
+                || !departments.isSectorName(DepartmentCode.MULTIMEDIA, event.sector().getName())
                 || mediaRequests.existsByBriefId(submission.getId())) {
             return;
         }
+
         Instant now = event.forwardedAt();
         int year = LocalDate.ofInstant(now, KAMPALA).getYear();
         long sequence = mediaRequests.nextCodeSeq();
@@ -119,6 +137,57 @@ public class MediaRequestService {
                         "code", code,
                         "briefId", submission.getId().toString(),
                         "status", request.getStatus()));
+    }
+
+    @Transactional(readOnly = true)
+    public List<PriceListItemResponse> quoteOptions() {
+        List<UUID> multimediaIds = departments.sectorIds(DepartmentCode.MULTIMEDIA);
+        if (multimediaIds.isEmpty()) {
+            throw new OperationsNotFoundException("The Multimedia department is not configured.");
+        }
+        return priceListItems.searchByDepartmentIds(multimediaIds, PriceItemStatus.ACTIVE).stream()
+                .map(PriceListItemResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public Map<String, Object> quote(UUID id, MediaRequestQuoteRequest request, String actor) {
+        MediaRequest mediaRequest = mediaRequests.findByIdForUpdate(id)
+                .orElseThrow(() -> new OperationsNotFoundException("Media request not found."));
+        if (mediaRequest.getQuotedPriceUgx() != null) {
+            throw new OperationsConflictException(
+                    "MEDIA_REQUEST_ALREADY_QUOTED", "A quote has already been issued for this request.");
+        }
+        PriceListItem item = priceList.requireActive(request.priceListItemId());
+        List<UUID> multimediaIds = departments.sectorIds(DepartmentCode.MULTIMEDIA);
+        if (multimediaIds.isEmpty()) {
+            throw new OperationsNotFoundException("The Multimedia department is not configured.");
+        }
+        if (!multimediaIds.contains(item.getDepartmentId())) {
+            throw new InvalidOperationsRequestException("The selected rate must belong to Multimedia.");
+        }
+        if (item.getPriceUgx() > 0 && !EMAIL_IDENTITY.matcher(mediaRequest.getSubmitterId()).matches()) {
+            throw new InvalidOperationsRequestException(
+                    "A valid submitter email is required before issuing a paid quote.");
+        }
+
+        var invoice = item.getPriceUgx() == 0
+                ? null
+                : priceList.invoiceFor(item.getId(), mediaRequest.getSubmitterId(), null, 1,
+                        InvoiceSourceType.REQUEST, mediaRequest.getId().toString(), actor);
+        Instant now = clock.instant();
+        mediaRequest.quote(item.getId(), item.getPriceUgx(), invoice == null ? null : invoice.id(), now);
+        mediaRequests.saveAndFlush(mediaRequest);
+        auditTrail.record(actor, "media_request.quoted", "media_request", mediaRequest.getId(), null,
+                AuditTrail.details(
+                        "priceListItemId", item.getId().toString(),
+                        "amountUgx", item.getPriceUgx(),
+                        "paymentExempt", item.getPriceUgx() == 0));
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("request", toResponse(mediaRequest));
+        response.put("invoice", invoice);
+        response.put("paymentStatus", item.getPriceUgx() == 0 ? "FREE" : "AWAITING_PROOF");
+        return response;
     }
 
     @Transactional(readOnly = true)
@@ -233,6 +302,10 @@ public class MediaRequestService {
         out.put("briefId", mr.getBriefId()); out.put("departmentOrderId", mr.getDepartmentOrderId());
         out.put("submitterId", mr.getSubmitterId()); out.put("title", mr.getTitle());
         out.put("status", mr.getStatus()); out.put("deliveredAt", mr.getDeliveredAt());
+        out.put("priceListItemId", mr.getPriceListItemId());
+        out.put("quotedPriceUgx", mr.getQuotedPriceUgx());
+        out.put("invoiceId", mr.getInvoiceId());
+        out.put("paymentExempt", mr.isPaymentExempt());
         out.put("deliveredBy", mr.getDeliveredBy()); out.put("createdAt", mr.getCreatedAt()); out.put("updatedAt", mr.getUpdatedAt());
         if (mr.getBriefId() != null) {
             out.put("boardCard", Map.of("submissionId", mr.getBriefId()));

@@ -1,6 +1,7 @@
 package org.unipod.unipoderpbackend.repository.operations;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -27,6 +28,12 @@ public class DepartmentLookup {
         this.jdbcTemplate = jdbcTemplate;
     }
 
+    /** Whether a free-text sector name is one of the department's supported spellings. */
+    public boolean isSectorName(DepartmentCode department, String name) {
+        List<String> names = NAMES.get(department);
+        return name != null && names.contains(normalize(name));
+    }
+
     /** The active sector standing for the department, if one exists. */
     public Optional<UUID> sectorId(DepartmentCode department) {
         List<String> names = NAMES.get(department);
@@ -49,16 +56,25 @@ public class DepartmentLookup {
 
     /** The department's bookable facility; with several, the first by name. */
     public Optional<UUID> facilityId(DepartmentCode department) {
+        return facilityIds(department).stream().findFirst();
+    }
+
+    /** Every facility whose department label is one of the department's accepted aliases. */
+    public List<UUID> facilityIds(DepartmentCode department) {
         List<String> names = NAMES.get(department);
         return jdbcTemplate.query(
                 "SELECT id FROM facilities WHERE btrim(regexp_replace(lower(department), '[\\s_-]+', ' ', 'g')) IN ("
                         + marks(names)
-                        + ") ORDER BY name LIMIT 1",
+                        + ") ORDER BY name",
                 (resultSet, row) -> resultSet.getObject("id", UUID.class),
-                names.toArray()).stream().findFirst();
+                names.toArray());
     }
 
     private static String marks(List<String> names) {
         return String.join(",", names.stream().map(name -> "?").toList());
+    }
+
+    private static String normalize(String name) {
+        return name.trim().replaceAll("[\\s_-]+", " ").toLowerCase(Locale.ROOT);
     }
 }

@@ -68,6 +68,28 @@ class TrainingSessionTest {
     }
 
     @Test
+    void safetySessionsPreferTheConfiguredFlatFee() {
+        TrainingSession session = new TrainingSession(
+                UUID.randomUUID(), UUID.randomUUID(), "Safety", "Eng. Nsubuga", STARTS, ENDS,
+                20, "Lab 2", "", 50_000, 30_000, 60_000, TrainingTrack.OTHER, "", null,
+                true, true, NOW);
+
+        assertEquals(50_000, session.feeFor(org.unipod.unipoderpbackend.model.auth.AccountKind.STUDENT));
+        assertEquals(50_000, session.feeFor(org.unipod.unipoderpbackend.model.auth.AccountKind.PUBLIC));
+    }
+
+    @Test
+    void freeFlatFeeSafetySessionsFallbackToAudienceFees() {
+        TrainingSession session = new TrainingSession(
+                UUID.randomUUID(), UUID.randomUUID(), "Safety", "Eng. Nsubuga", STARTS, ENDS,
+                20, "Lab 2", "", 0, 30_000, 60_000, TrainingTrack.OTHER, "", null,
+                true, true, NOW);
+
+        assertEquals(30_000, session.feeFor(org.unipod.unipoderpbackend.model.auth.AccountKind.STUDENT));
+        assertEquals(60_000, session.feeFor(org.unipod.unipoderpbackend.model.auth.AccountKind.PUBLIC));
+    }
+
+    @Test
     void trimsTextAndTurnsMissingDescriptionIntoEmptyText() {
         TrainingSession session = new TrainingSession(
                 UUID.randomUUID(), UUID.randomUUID(), "  Laser cutting ", " Eng. Nsubuga ", STARTS, ENDS,

@@ -153,10 +153,31 @@ class TrainingSchemaTest {
                         + "'Prototype', ?, ?)", id, now, now);
 
         var row = jdbcTemplate.queryForMap(
-                "SELECT status, priority, notes FROM mentorship_follow_ups WHERE id = ?", id);
+                "SELECT status, priority, notes, department_code, program_name, cohort, outcome, next_steps, "
+                        + "progress_percent FROM mentorship_follow_ups WHERE id = ?", id);
         assertEquals("PENDING_FOLLOW_UP", row.get("status"));
         assertEquals("NORMAL", row.get("priority"));
         assertEquals("", row.get("notes"));
+        assertEquals("MULTIMEDIA", row.get("department_code"));
+        assertEquals("", row.get("program_name"));
+        assertEquals("", row.get("cohort"));
+        assertEquals("", row.get("outcome"));
+        assertEquals("", row.get("next_steps"));
+        assertEquals(0, row.get("progress_percent"));
+    }
+
+    @Test
+    void rejectsUnknownFollowUpDepartmentsAndOutOfRangeProgress() {
+        assertViolates("ck_mentorship_follow_ups_department_code", () -> jdbcTemplate.update(
+                "INSERT INTO mentorship_follow_ups (id, title, mentee, mentor, scheduled_date, focus, "
+                        + "department_code, created_at, updated_at) VALUES (?, 'Check-in', 'Amina', 'Dr Okello', "
+                        + "DATE '2026-12-05', 'Prototype', 'UNKNOWN', ?, ?)",
+                UUID.randomUUID(), Timestamp.from(START), Timestamp.from(START)));
+        assertViolates("ck_mentorship_follow_ups_progress", () -> jdbcTemplate.update(
+                "INSERT INTO mentorship_follow_ups (id, title, mentee, mentor, scheduled_date, focus, "
+                        + "progress_percent, created_at, updated_at) VALUES (?, 'Check-in', 'Amina', 'Dr Okello', "
+                        + "DATE '2026-12-05', 'Prototype', 101, ?, ?)",
+                UUID.randomUUID(), Timestamp.from(START), Timestamp.from(START)));
     }
 
     @Test

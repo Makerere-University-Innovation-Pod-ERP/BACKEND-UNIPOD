@@ -41,6 +41,25 @@ public class FaultReport {
     @Column(name = "reported_at", nullable = false)
     private Instant reportedAt;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "repair_status", nullable = false, length = 16)
+    private FaultRepairStatus repairStatus = FaultRepairStatus.OPEN;
+
+    @Column(name = "assigned_to", length = 254)
+    private String assignedTo;
+
+    @Column(name = "repair_due_at")
+    private Instant repairDueAt;
+
+    @Column(name = "repair_cost_ugx")
+    private Long repairCostUgx;
+
+    @Column(name = "resolved_at")
+    private Instant resolvedAt;
+
+    @Column(name = "resolution_note", length = 2000)
+    private String resolutionNote;
+
     protected FaultReport() {
     }
 
@@ -65,6 +84,57 @@ public class FaultReport {
         return new FaultReport(UUID.randomUUID(), kind, null, machineId, description, photoName, reportedBy, now);
     }
 
+    public void updateRepair(FaultRepairStatus target, String assignedTo, Instant dueAt, Long costUgx,
+                             String resolutionNote, Instant now) {
+        boolean validTransition = switch (repairStatus) {
+            case OPEN -> target == FaultRepairStatus.OPEN
+                    || target == FaultRepairStatus.IN_REPAIR
+                    || target == FaultRepairStatus.RESOLVED;
+            case IN_REPAIR -> target == FaultRepairStatus.IN_REPAIR || target == FaultRepairStatus.RESOLVED;
+            case RESOLVED -> false;
+        };
+        if (!validTransition) {
+            throw new org.unipod.unipoderpbackend.exception.equipment.EquipmentConflictException(
+                    "A resolved fault report cannot be changed.");
+        }
+        String cleanedAssignee = clean(assignedTo);
+        String cleanedResolution = clean(resolutionNote);
+        if (target == FaultRepairStatus.IN_REPAIR && cleanedAssignee == null && this.assignedTo == null) {
+            throw new org.unipod.unipoderpbackend.exception.equipment.InvalidEquipmentException(
+                    "Assign a technician before starting the repair.");
+        }
+        if (target == FaultRepairStatus.RESOLVED && cleanedResolution == null) {
+            throw new org.unipod.unipoderpbackend.exception.equipment.InvalidEquipmentException(
+                    "A resolution note is required to close the repair.");
+        }
+        if (costUgx != null && costUgx < 0) {
+            throw new org.unipod.unipoderpbackend.exception.equipment.InvalidEquipmentException(
+                    "Repair cost cannot be negative.");
+        }
+        if (assignedTo != null) {
+            this.assignedTo = cleanedAssignee;
+        }
+        if (dueAt != null) {
+            this.repairDueAt = dueAt;
+        }
+        if (costUgx != null) {
+            this.repairCostUgx = costUgx;
+        }
+        if (target == FaultRepairStatus.RESOLVED) {
+            this.resolutionNote = cleanedResolution;
+            this.resolvedAt = now;
+        }
+        this.repairStatus = target;
+    }
+
+    private static String clean(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
     public UUID getId() { return id; }
     public FaultKind getKind() { return kind; }
     public UUID getEquipmentId() { return equipmentId; }
@@ -73,4 +143,10 @@ public class FaultReport {
     public String getPhotoName() { return photoName; }
     public String getReportedBy() { return reportedBy; }
     public Instant getReportedAt() { return reportedAt; }
+    public FaultRepairStatus getRepairStatus() { return repairStatus; }
+    public String getAssignedTo() { return assignedTo; }
+    public Instant getRepairDueAt() { return repairDueAt; }
+    public Long getRepairCostUgx() { return repairCostUgx; }
+    public Instant getResolvedAt() { return resolvedAt; }
+    public String getResolutionNote() { return resolutionNote; }
 }

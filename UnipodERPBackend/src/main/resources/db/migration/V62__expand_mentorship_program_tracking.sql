@@ -9,5 +9,9 @@ ALTER TABLE mentorship_follow_ups
 ALTER TABLE mentorship_follow_ups
     ADD CONSTRAINT ck_mentorship_follow_ups_progress CHECK (progress_percent BETWEEN 0 AND 100);
 
+ALTER TABLE mentorship_follow_ups
+    ADD CONSTRAINT ck_mentorship_follow_ups_department_code
+    CHECK (department_code IN ('MULTIMEDIA', 'TEXTILE', 'CNC', 'TELECOMS'));
+
 CREATE INDEX ix_mentorship_follow_ups_department_schedule
     ON mentorship_follow_ups (department_code, scheduled_date, id);

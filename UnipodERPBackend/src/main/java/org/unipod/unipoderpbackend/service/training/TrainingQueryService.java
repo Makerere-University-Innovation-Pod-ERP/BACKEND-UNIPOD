@@ -53,6 +53,13 @@ public class TrainingQueryService {
      */
     @Transactional(readOnly = true)
     public TrainingOverviewResponse overview(UUID departmentId, Actor actor) {
+        if (actor.role() == ApiUserRole.MULTIMEDIA_OFFICER) {
+            UUID multimediaDepartment = departmentAccess.requireSector(DepartmentCode.MULTIMEDIA);
+            if (departmentId != null && !departmentId.equals(multimediaDepartment)) {
+                throw new AccessDeniedException("The Multimedia Officer can only access the Multimedia department.");
+            }
+            departmentId = multimediaDepartment;
+        }
         Instant now = clock.instant();
         List<TrainingSession> listed = departmentId == null
                 ? sessions.findAllNewestFirst()
@@ -71,7 +78,7 @@ public class TrainingQueryService {
         long totalSeats = open.stream().mapToLong(SessionResponse::capacity).sum();
 
         List<MentorshipFollowUp> allFollowUps = actor.role() == ApiUserRole.MULTIMEDIA_OFFICER
-                ? followUps.findByDepartmentCodeOrderByScheduledDateAscIdAsc("MULTIMEDIA")
+                ? followUps.findByDepartmentCodeOrderByScheduledDateAscIdAsc(DepartmentCode.MULTIMEDIA)
                 : followUps.findAllInScheduleOrder();
         long unfinished = allFollowUps.stream().filter(followUp -> followUp.getStatus() != FollowUpStatus.COMPLETED).count();
         return new TrainingOverviewResponse(

@@ -2,7 +2,6 @@ package org.unipod.unipoderpbackend.service.training;
 
 import java.time.Clock;
 import java.time.Instant;
-import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -56,6 +55,7 @@ public class TrainingSessionService {
     private final BookingRepository bookings;
     private final FacilityRepository facilities;
     private final TimetableBlockRepository timetable;
+    private final TrainingInstructorAvailabilityService instructorAvailability;
 
     public TrainingSessionService(
             TrainingSessionRepository sessions,
@@ -68,7 +68,8 @@ public class TrainingSessionService {
             RuleAcceptanceService ruleAcceptance,
             BookingRepository bookings,
             FacilityRepository facilities,
-            TimetableBlockRepository timetable) {
+            TimetableBlockRepository timetable,
+            TrainingInstructorAvailabilityService instructorAvailability) {
         this.sessions = sessions;
         this.participants = participants;
         this.config = config;
@@ -80,6 +81,7 @@ public class TrainingSessionService {
         this.bookings = bookings;
         this.facilities = facilities;
         this.timetable = timetable;
+        this.instructorAvailability = instructorAvailability;
     }
 
     @Transactional
@@ -93,6 +95,15 @@ public class TrainingSessionService {
         if (!activeDepartment) {
             throw unknownDepartment();
         }
+        Instant sessionStartsAt = request.date().toInstant();
+        Instant sessionEndsAt = request.endsAt() == null
+                ? sessionStartsAt.plus(TrainingSession.DEFAULT_DURATION)
+                : request.endsAt().toInstant();
+        if (sessions.existsInstructorConflict(request.facilitator(), sessionStartsAt, sessionEndsAt)) {
+            throw new TrainingConflictException("The facilitator already has a training session at this time.");
+        }
+        instructorAvailability.requireAvailable(
+                request.departmentId(), request.facilitator(), sessionStartsAt, sessionEndsAt);
         Facility facility = requireAvailableFacility(request, actor);
         Instant now = clock.instant();
         TrainingSession session = new TrainingSession(
@@ -240,13 +251,16 @@ public class TrainingSessionService {
         if (facility.getStatus() == FacilityStatus.MAINTENANCE) {
             throw new TrainingConflictException("The selected facility is under maintenance.");
         }
+        if (request.capacity() > facility.getCapacity()) {
+            throw new InvalidTrainingException("Session capacity cannot exceed the selected facility capacity.");
+        }
         if (actor.role() == ApiUserRole.MULTIMEDIA_OFFICER
                 && !"MULTIMEDIA".equalsIgnoreCase(facility.getDepartment())) {
             throw new AccessDeniedException("The Multimedia Officer can only use Multimedia facilities.");
         }
         Instant startsAt = request.date().toInstant();
         Instant endsAt = request.endsAt() == null
-                ? startsAt.plus(Duration.ofHours(2))
+                ? startsAt.plus(TrainingSession.DEFAULT_DURATION)
                 : request.endsAt().toInstant();
         List<BookingStatus> blockingStatuses = List.of(
                 BookingStatus.PENDING, BookingStatus.APPROVED, BookingStatus.CHECKED_IN, BookingStatus.OUT);

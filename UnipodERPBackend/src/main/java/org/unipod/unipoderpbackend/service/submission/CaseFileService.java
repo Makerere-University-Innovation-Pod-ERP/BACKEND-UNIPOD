@@ -693,6 +693,10 @@ public class CaseFileService {
         if (isOperator(authentication)) {
             return nextStages(stage);
         }
+        if (hasRole(authentication, "MULTIMEDIA_OFFICER")
+                && stage == SubmissionStage.IN_PROGRESS) {
+            return List.of(CaseStage.COMPLETED);
+        }
         if (isFactFindingOfficer(authentication) && isFactFindingStage(stage)) {
             return stage == SubmissionStage.FORWARDED
                     ? FACT_FINDING_START_STAGES

@@ -1,6 +1,7 @@
 package org.unipod.unipoderpbackend.service.operations;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -17,19 +18,28 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.unipod.unipoderpbackend.dto.operations.MediaRequestCreateRequest;
 import org.unipod.unipoderpbackend.dto.submission.CaseTransitionRequest;
 import org.unipod.unipoderpbackend.model.operations.MediaRequest;
+import org.unipod.unipoderpbackend.model.finance.PriceItemStatus;
+import org.unipod.unipoderpbackend.model.finance.PriceListItem;
+import org.unipod.unipoderpbackend.model.finance.PriceUnit;
 import org.unipod.unipoderpbackend.model.submission.CaseStage;
 import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
 import org.unipod.unipoderpbackend.repository.operations.DepartmentOrderRepository;
 import org.unipod.unipoderpbackend.repository.operations.MediaRequestRepository;
+import org.unipod.unipoderpbackend.repository.finance.PriceListItemRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
+import org.unipod.unipoderpbackend.service.finance.PriceListService;
 import org.unipod.unipoderpbackend.service.notification.NotificationService;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
+import org.unipod.unipoderpbackend.repository.operations.DepartmentLookup;
+import org.unipod.unipoderpbackend.dto.operations.MediaRequestQuoteRequest;
 import org.unipod.unipoderpbackend.service.submission.CaseFileService;
 import tools.jackson.databind.ObjectMapper;
 
@@ -43,6 +53,9 @@ class MediaRequestServiceTest {
     private final MediaRequestRepository mediaRequests = mock(MediaRequestRepository.class);
     private final SubmissionRepository submissions = mock(SubmissionRepository.class);
     private final CaseFileService caseFiles = mock(CaseFileService.class);
+    private final PriceListItemRepository priceListItems = mock(PriceListItemRepository.class);
+    private final PriceListService priceList = mock(PriceListService.class);
+    private final DepartmentLookup departments = mock(DepartmentLookup.class);
     private final MediaRequestService service = new MediaRequestService(
             mediaRequests,
             submissions,
@@ -51,8 +64,34 @@ class MediaRequestServiceTest {
             mock(NotificationService.class),
             mock(AuditTrail.class),
             mock(ObjectMapper.class),
-            Clock.fixed(NOW, ZoneOffset.UTC)
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            priceListItems,
+            priceList,
+            departments
     );
+
+    @Test
+    void zeroRateQuoteExplicitlyExemptsTheRequestFromPayment() {
+        UUID priceItemId = UUID.randomUUID();
+        UUID departmentId = UUID.randomUUID();
+        MediaRequest request = new MediaRequest(
+                REQUEST_ID, "MRQ-2026-000001", BRIEF_ID, null, "owner@example.test", "Photography", NOW);
+        PriceListItem freeRate = new PriceListItem(
+                priceItemId, departmentId, "Student photography", PriceUnit.PER_SESSION, 0,
+                NOW.atZone(ZoneOffset.UTC).toLocalDate(), PriceItemStatus.ACTIVE, "finance@example.test", NOW);
+        when(mediaRequests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
+        when(priceList.requireActive(priceItemId)).thenReturn(freeRate);
+        when(departments.sectorIds(DepartmentCode.MULTIMEDIA)).thenReturn(List.of(departmentId));
+
+        Map<String, Object> response = service.quote(
+                REQUEST_ID, new MediaRequestQuoteRequest(priceItemId), "finance@example.test");
+
+        assertEquals("FREE", response.get("paymentStatus"));
+        assertEquals(0L, request.getQuotedPriceUgx());
+        assertEquals(true, request.isPaymentExempt());
+        assertEquals(null, request.getInvoiceId());
+        verify(mediaRequests).saveAndFlush(request);
+    }
 
     @Test
     void createStoresNormalizedBriefOwnerInsteadOfCallerSpelling() {
@@ -108,6 +147,24 @@ class MediaRequestServiceTest {
                 eq(BRIEF_ID),
                 eq(new CaseTransitionRequest(CaseStage.COMPLETED, null, null, null, 4L)),
                 eq(ADMIN));
+    }
+
+    @Test
+    void completionCannotBypassCaseFileTransitionAuthorization() {
+        MediaRequest request = deliveredRequest();
+        Submission submission = inProgressSubmission();
+        Authentication multimediaOfficer = new UsernamePasswordAuthenticationToken(
+                "media@example.org", "n/a", List.of(new SimpleGrantedAuthority("ROLE_MULTIMEDIA_OFFICER")));
+        when(mediaRequests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
+        when(submissions.findByIdForUpdate(BRIEF_ID)).thenReturn(Optional.of(submission));
+        when(mediaRequests.existsByBriefIdAndIdNotAndStatusNotIn(eq(BRIEF_ID), eq(REQUEST_ID), any()))
+                .thenReturn(false);
+        org.mockito.Mockito.doThrow(new AccessDeniedException("Case transition not allowed."))
+                .when(caseFiles).transition(eq(BRIEF_ID), any(CaseTransitionRequest.class), eq(multimediaOfficer));
+
+        assertThrows(AccessDeniedException.class, () -> service.complete(REQUEST_ID, multimediaOfficer));
+
+        verify(caseFiles).transition(eq(BRIEF_ID), any(CaseTransitionRequest.class), eq(multimediaOfficer));
     }
 
     private static MediaRequest deliveredRequest() {

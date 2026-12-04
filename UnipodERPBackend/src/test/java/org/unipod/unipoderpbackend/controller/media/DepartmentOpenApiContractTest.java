@@ -32,16 +32,26 @@ import org.unipod.unipoderpbackend.dto.booking.TextileKind;
 import org.unipod.unipoderpbackend.dto.booking.TimetableEntryResponse;
 import org.unipod.unipoderpbackend.dto.media.MediaBoardOverview;
 import org.unipod.unipoderpbackend.dto.media.MediaBoardRequest;
+import org.unipod.unipoderpbackend.dto.operations.MediaRequestQuoteRequest;
 import org.unipod.unipoderpbackend.dto.media.UpdateMediaDetailsRequest;
 import org.unipod.unipoderpbackend.dto.media.UpdateMediaStatusRequest;
 import org.unipod.unipoderpbackend.dto.training.BootcampAttendance;
 import org.unipod.unipoderpbackend.dto.training.BootcampListResponse;
 import org.unipod.unipoderpbackend.dto.training.BootcampResponse;
+import org.unipod.unipoderpbackend.dto.training.CreateFollowUpRequest;
+import org.unipod.unipoderpbackend.dto.training.CreateSessionRequest;
 import org.unipod.unipoderpbackend.dto.training.CreateBootcampRequest;
 import org.unipod.unipoderpbackend.dto.training.EnrollBootcampRequest;
+import org.unipod.unipoderpbackend.dto.training.FollowUpResponse;
+import org.unipod.unipoderpbackend.dto.training.ParticipantResponse;
 import org.unipod.unipoderpbackend.dto.training.SaveBootcampAttendanceRequest;
+import org.unipod.unipoderpbackend.dto.training.SessionResponse;
+import org.unipod.unipoderpbackend.dto.training.UpdateFollowUpRequest;
+import org.unipod.unipoderpbackend.model.auth.AccountKind;
+import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
 import org.unipod.unipoderpbackend.model.media.MediaBoardStatus;
 import org.unipod.unipoderpbackend.model.operations.PaymentStatus;
+import org.unipod.unipoderpbackend.model.training.TrainingTrack;
 import org.yaml.snakeyaml.Yaml;
 
 /**
@@ -52,7 +62,9 @@ class DepartmentOpenApiContractTest {
     private static final Set<String> READ = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "TEXTILE_DOMAIN_OWNER",
             "INNOVATION_COORDINATOR", "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER",
             "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER");
+    private static final Set<String> MULTIMEDIA_READ = withRole(READ, "MULTIMEDIA_OFFICER");
     private static final Set<String> MANAGE = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "TEXTILE_DOMAIN_OWNER");
+    private static final Set<String> MEDIA_MANAGE = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "MULTIMEDIA_OFFICER");
     private static final Set<String> WRITE_ERRORS = Set.of("400", "401", "403", "404", "409", "422");
 
     private static Map<String, Object> spec;
@@ -66,12 +78,43 @@ class DepartmentOpenApiContractTest {
 
     @Test
     void documentsEveryMediaOperation() {
-        assertOperation("/operations/media/overview", "get", "getMediaBoardOverview", "Media", READ, Set.of("200", "401", "403"));
-        assertOperation("/operations/media/requests", "get", "listMediaBoardRequests", "Media", READ, Set.of("200", "401", "403"));
-        assertOperation("/operations/media/requests/{id}/status", "patch", "changeMediaRequestStatus", "Media", MANAGE,
+        assertOperation("/operations/media/overview", "get", "getMediaBoardOverview", "Media", MULTIMEDIA_READ, Set.of("200", "401", "403"));
+        assertOperation("/operations/media/requests", "get", "listMediaBoardRequests", "Media", MULTIMEDIA_READ, Set.of("200", "401", "403"));
+        assertOperation("/operations/media/requests/{id}/status", "patch", "changeMediaRequestStatus", "Media", MEDIA_MANAGE,
                 with("200"));
-        assertOperation("/operations/media/requests/{id}/details", "patch", "updateMediaRequestDetails", "Media", MANAGE,
+        assertOperation("/operations/media/requests/{id}/details", "patch", "updateMediaRequestDetails", "Media", MEDIA_MANAGE,
                 with("200"));
+    }
+
+    @Test
+    void documentsMediaRequestAndContractRoleGates() {
+        Set<String> contractRead = Set.of("ADMINISTRATOR", "INNOVATION_COORDINATOR", "DEPARTMENT_COORDINATOR",
+                "SECTOR_OFFICER", "FINANCE_OFFICER", "MULTIMEDIA_OFFICER");
+        Set<String> contractManage = Set.of("ADMINISTRATOR", "INNOVATION_COORDINATOR", "DEPARTMENT_COORDINATOR",
+                "SECTOR_OFFICER", "MULTIMEDIA_OFFICER");
+        Set<String> requestCreate = Set.of("ADMINISTRATOR", "INNOVATION_COORDINATOR", "DEPARTMENT_COORDINATOR",
+                "SECTOR_OFFICER", "MULTIMEDIA_OFFICER");
+        Set<String> quoteRoles = Set.of("ADMINISTRATOR", "INNOVATION_COORDINATOR", "DEPARTMENT_COORDINATOR",
+                "MULTIMEDIA_OFFICER", "FINANCE_OFFICER");
+
+        assertOperation("/media/contracts", "get", "listMediaContracts", "Media", contractRead, Set.of("200", "401", "403"));
+        assertOperation("/media/contracts", "post", "createMediaContract", "Media", contractRead,
+                Set.of("201", "400", "401", "403", "404", "422"));
+        assertOperation("/media/contracts/{id}/status", "patch", "transitionMediaContract", "Media", contractManage,
+                Set.of("200", "400", "401", "403", "404", "409", "422"));
+        assertOperation("/media/requests", "get", "listMediaRequests", "Media", Set.of(), Set.of("200", "400", "401"));
+        assertOperation("/media/requests", "post", "createMediaRequest", "Media", requestCreate,
+                Set.of("201", "400", "401", "403", "404", "422"));
+        assertOperation("/media/requests/quote-options", "get", "listMediaQuoteOptions", "Media", quoteRoles,
+                Set.of("200", "401", "403"));
+        assertOperation("/media/requests/{id}", "get", "getMediaRequest", "Media", Set.of(), Set.of("200", "401", "404"));
+        assertOperation("/media/requests/{id}/quote", "post", "quoteMediaRequest", "Media", quoteRoles,
+                Set.of("200", "400", "401", "403", "404", "409", "422"));
+        assertOperation("/media/requests/{id}/deliver", "post", "deliverMediaRequest", "Media", requestCreate,
+                Set.of("200", "400", "401", "403", "404", "422"));
+        assertOperation("/media/requests/{id}/complete", "post", "completeMediaRequest", "Media",
+                Set.of("ADMINISTRATOR", "INNOVATION_COORDINATOR", "MULTIMEDIA_OFFICER"),
+                Set.of("200", "401", "403", "404", "409"));
     }
 
     @Test
@@ -126,6 +169,10 @@ class DepartmentOpenApiContractTest {
     void enumsMatchTheCode() {
         assertEquals(names(MediaBoardStatus.values()), enumValues("MediaBoardStatus"));
         assertEquals(names(PaymentStatus.values()), enumValues("PaymentStatus"));
+        assertEquals(withRole(names(PaymentStatus.values()), "FREE"), propertyEnum("MediaBoardPayment", "status"));
+        assertEquals(names(ApiUserRole.values()), enumValues("ApiUserRole"));
+        assertEquals(names(AccountKind.values()), propertyEnum("TrainingParticipant", "participantType"));
+        assertEquals(names(TrainingTrack.values()), propertyEnum("CreateTrainingSessionRequest", "track"));
         assertEquals(names(TextileKind.values()), propertyEnum("TextileBooking", "kind"));
         assertEquals(names(TextileBookingStatus.values()), propertyEnum("TextileBooking", "status"));
         assertEquals(names(LabBookingStatus.values()), propertyEnum("LabBooking", "status"));
@@ -138,6 +185,7 @@ class DepartmentOpenApiContractTest {
         assertFields("MediaBoardOverview", MediaBoardOverview.class);
         assertFields("UpdateMediaStatusRequest", UpdateMediaStatusRequest.class);
         assertFields("UpdateMediaDetailsRequest", UpdateMediaDetailsRequest.class);
+        assertFields("MediaRequestQuoteRequest", MediaRequestQuoteRequest.class);
         assertFields("TimetableEntry", TimetableEntryResponse.class);
         assertFields("LabBooking", LabBookingResponse.class);
         assertFields("LabCalendar", LabCalendarResponse.class);
@@ -154,6 +202,27 @@ class DepartmentOpenApiContractTest {
         assertFields("CreateBootcampRequest", CreateBootcampRequest.class);
         assertFields("EnrollBootcampRequest", EnrollBootcampRequest.class);
         assertFields("SaveBootcampAttendanceRequest", SaveBootcampAttendanceRequest.class);
+        assertFields("TrainingSession", SessionResponse.class);
+        assertFields("TrainingParticipant", ParticipantResponse.class);
+        assertFields("CreateTrainingSessionRequest", CreateSessionRequest.class);
+        assertFields("MentorshipFollowUp", FollowUpResponse.class);
+        assertFields("CreateMentorshipFollowUpRequest", CreateFollowUpRequest.class);
+        assertFields("UpdateMentorshipFollowUpRequest", UpdateFollowUpRequest.class);
+        assertFields("MediaBoardPayment", MediaBoardRequest.Payment.class);
+    }
+
+    @Test
+    void documentsTrainingAndFollowUpLimits() {
+        assertEquals(2_000, constraint("CreateTrainingSessionRequest", "modules", "maxLength"));
+        assertEquals(200, constraint("CreateTrainingSessionRequest", "certificateTitle", "maxLength"));
+        assertEquals(0, constraint("CreateTrainingSessionRequest", "studentFee", "minimum"));
+        assertEquals(0, constraint("CreateTrainingSessionRequest", "publicFee", "minimum"));
+        assertEquals(1_000, constraint("CreateMentorshipFollowUpRequest", "outcome", "maxLength"));
+        assertEquals(1_000, constraint("CreateMentorshipFollowUpRequest", "nextSteps", "maxLength"));
+        assertEquals(100, constraint("CreateMentorshipFollowUpRequest", "progressPercent", "maximum"));
+        assertEquals(1_000, constraint("UpdateMentorshipFollowUpRequest", "outcome", "maxLength"));
+        assertEquals(1_000, constraint("UpdateMentorshipFollowUpRequest", "nextSteps", "maxLength"));
+        assertEquals(100, constraint("UpdateMentorshipFollowUpRequest", "progressPercent", "maximum"));
     }
 
     @Test
@@ -178,6 +247,18 @@ class DepartmentOpenApiContractTest {
         Set<String> codes = new TreeSet<>(WRITE_ERRORS);
         codes.add(success);
         return codes;
+    }
+
+    private static Set<String> withRole(Set<String> roles, String role) {
+        Set<String> updated = new TreeSet<>(roles);
+        updated.add(role);
+        return updated;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static int constraint(String schemaName, String propertyName, String constraintName) {
+        Map<String, Object> property = (Map<String, Object>) properties(schemaName).get(propertyName);
+        return ((Number) property.get(constraintName)).intValue();
     }
 
     @SuppressWarnings("unchecked")

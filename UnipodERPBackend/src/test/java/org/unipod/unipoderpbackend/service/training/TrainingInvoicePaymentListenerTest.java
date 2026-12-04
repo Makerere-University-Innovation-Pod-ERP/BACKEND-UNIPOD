@@ -1,6 +1,7 @@
 package org.unipod.unipoderpbackend.service.training;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -54,5 +55,42 @@ class TrainingInvoicePaymentListenerTest {
                 invoiceId, InvoiceSourceType.REQUEST, UUID.randomUUID().toString()));
 
         org.mockito.Mockito.verifyNoInteractions(participants);
+    }
+
+    @Test
+    void aVerifiedInvoiceForACancelledParticipantWarnsButDoesNotRestoreTheSeat() {
+        UUID invoiceId = UUID.randomUUID();
+        TrainingParticipant participant = new TrainingParticipant(
+                UUID.randomUUID(), UUID.randomUUID(), "Amina", "R-2", "Engineering",
+                "amina@example.test", AccountKind.STUDENT, 50_000, NOW);
+        participant.cancel(NOW.plusSeconds(5));
+        when(participants.findByInvoiceId(invoiceId)).thenReturn(Optional.of(participant));
+
+        TrainingInvoicePaymentListener listener = new TrainingInvoicePaymentListener(
+                participants, Clock.fixed(NOW, ZoneOffset.UTC));
+        listener.onPaymentVerified(new InvoicePaymentVerifiedEvent(
+                invoiceId, InvoiceSourceType.SESSION, participant.getId().toString()));
+
+        assertEquals(RegistrationStatus.CANCELLED, participant.getStatus());
+        verify(participants, never()).saveAndFlush(participant);
+    }
+
+    @Test
+    void aVerifiedInvoiceCanReconcileALegacyParticipantWithoutAnInvoiceLink() {
+        UUID invoiceId = UUID.randomUUID();
+        TrainingParticipant participant = new TrainingParticipant(
+                UUID.randomUUID(), UUID.randomUUID(), "Amina", "R-3", "Engineering",
+                "amina@example.test", AccountKind.STUDENT, 50_000, NOW);
+        when(participants.findByInvoiceId(invoiceId)).thenReturn(Optional.empty());
+        when(participants.findById(participant.getId())).thenReturn(Optional.of(participant));
+
+        TrainingInvoicePaymentListener listener = new TrainingInvoicePaymentListener(
+                participants, Clock.fixed(NOW, ZoneOffset.UTC));
+        listener.onPaymentVerified(new InvoicePaymentVerifiedEvent(
+                invoiceId, InvoiceSourceType.SESSION, participant.getId().toString()));
+
+        assertEquals(invoiceId, participant.getInvoiceId());
+        assertEquals(RegistrationStatus.CONFIRMED, participant.getStatus());
+        verify(participants).saveAndFlush(participant);
     }
 }

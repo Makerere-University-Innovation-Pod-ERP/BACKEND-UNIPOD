@@ -7,9 +7,10 @@ import org.unipod.unipoderpbackend.model.media.MediaBoardStatus;
 import org.unipod.unipoderpbackend.model.operations.MediaRequest;
 
 /**
- * One card on the media board, exactly the frontend's {@code mediaRequestSchema}. The schema declares
- * {@code date} and {@code description} optional but not nullable, so they are left out when empty,
- * while {@code studio} may be null and {@code assignee} is never null (D-040).
+ * One card on the media board, matching the frontend's {@code mediaRequestSchema}. The schema declares
+ * {@code date} and {@code description} optional but not nullable, so they are left out when empty;
+ * {@code studio} may be null, {@code assignee} is never null, and {@code payment} carries the derived
+ * payment status (D-040).
  */
 public record MediaBoardRequest(
         String id,

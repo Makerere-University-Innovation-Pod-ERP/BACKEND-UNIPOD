@@ -8870,6 +8870,7 @@ paths:
       - ADMINISTRATOR
       - DEPARTMENT_COORDINATOR
       - TEXTILE_DOMAIN_OWNER
+      - MULTIMEDIA_OFFICER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
       - FACT_FINDING_OFFICER
@@ -8906,6 +8907,7 @@ paths:
       - ADMINISTRATOR
       - DEPARTMENT_COORDINATOR
       - TEXTILE_DOMAIN_OWNER
+      - MULTIMEDIA_OFFICER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
       - FACT_FINDING_OFFICER
@@ -8945,7 +8947,7 @@ paths:
       x-required-roles:
       - ADMINISTRATOR
       - DEPARTMENT_COORDINATOR
-      - TEXTILE_DOMAIN_OWNER
+      - MULTIMEDIA_OFFICER
       summary: Move a media request forward
       description: 'Moves the card one step: REQUESTED to SCHEDULED to IN_PRODUCTION to DELIVERED. A skip, a repeat, a move
 
@@ -8997,7 +8999,7 @@ paths:
       x-required-roles:
       - ADMINISTRATOR
       - DEPARTMENT_COORDINATOR
-      - TEXTILE_DOMAIN_OWNER
+      - MULTIMEDIA_OFFICER
       summary: Set a media request studio, assignee, date and description
       description: 'Omitted or null fields are left as they are; a blank `assignee` or `description` clears it. The studio and
 
@@ -10484,6 +10486,7 @@ paths:
       - DEPARTMENT_COORDINATOR
       - SECTOR_OFFICER
       - FINANCE_OFFICER
+      - MULTIMEDIA_OFFICER
       summary: List media contracts
       description: Contracts are returned newest event date first, then newest creation time first.
       responses:
@@ -10509,6 +10512,7 @@ paths:
       - DEPARTMENT_COORDINATOR
       - SECTOR_OFFICER
       - FINANCE_OFFICER
+      - MULTIMEDIA_OFFICER
       summary: Create a media contract
       description: 'Codes are generated as `MCTR-<YEAR>-<4-digit sequence>`. When `generate_invoices` is true,
 
@@ -10554,6 +10558,7 @@ paths:
       - INNOVATION_COORDINATOR
       - DEPARTMENT_COORDINATOR
       - SECTOR_OFFICER
+      - MULTIMEDIA_OFFICER
       summary: Move a media contract to another status
       description: 'Allowed transitions are `DRAFT` to `SIGNED` or `CANCELLED`, `SIGNED` to `IN_PROGRESS` or
 
@@ -10647,12 +10652,13 @@ paths:
       - INNOVATION_COORDINATOR
       - DEPARTMENT_COORDINATOR
       - SECTOR_OFFICER
+      - MULTIMEDIA_OFFICER
       summary: Create a media production request
       description: 'A request must reference a `briefId`, a `departmentOrderId`, or both. `submitterId` must match
 
         the owner of the linked brief or order. Codes are generated as `MRQ-<YEAR>-<6-digit sequence>`
 
-        and the initial status is `IN_PRODUCTION`.
+        and the initial status is `REQUESTED`.
 
         '
       requestBody:
@@ -10678,6 +10684,32 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /media/requests/quote-options:
+    get:
+      tags:
+      - Media
+      operationId: listMediaQuoteOptions
+      x-required-roles:
+      - ADMINISTRATOR
+      - INNOVATION_COORDINATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      - FINANCE_OFFICER
+      summary: List active Multimedia quote options
+      description: Returns active price-list items that belong to the Multimedia department.
+      responses:
+        '200':
+          description: Active Multimedia price-list items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PriceListItem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /media/requests/{id}:
     get:
       tags:
@@ -10705,6 +10737,58 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+  /media/requests/{id}/quote:
+    post:
+      tags:
+      - Media
+      operationId: quoteMediaRequest
+      x-required-roles:
+      - ADMINISTRATOR
+      - INNOVATION_COORDINATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      - FINANCE_OFFICER
+      summary: Quote a media request
+      description: 'A request can be quoted once. A paid quote creates a Finance invoice; a zero-rate quote is explicitly
+
+        free and has no invoice. The response includes the updated request, invoice (null for a free quote),
+
+        and payment status.
+
+        '
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The media request id
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MediaRequestQuoteRequest'
+      responses:
+        '200':
+          description: The quote and updated media request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaRequestQuoteResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /media/requests/{id}/deliver:
     post:
       tags:
@@ -10715,6 +10799,7 @@ paths:
       - INNOVATION_COORDINATOR
       - DEPARTMENT_COORDINATOR
       - SECTOR_OFFICER
+      - MULTIMEDIA_OFFICER
       summary: Deliver a media request
       description: 'Records `delivery_links`, `file_ids` and a note, stamps the request `DELIVERED`, and notifies
 
@@ -10762,6 +10847,7 @@ paths:
       x-required-roles:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
+      - MULTIMEDIA_OFFICER
       summary: Complete a delivered media request
       description: 'The request must be `DELIVERED`, and any linked submission must be `IN_PROGRESS`, otherwise the
 
@@ -11591,6 +11677,12 @@ components:
       - fee
       - safetyCourse
       - published
+      - studentFee
+      - publicFee
+      - track
+      - modules
+      - certificateTitle
+      - facilityId
       properties:
         id:
           type: string
@@ -11632,6 +11724,45 @@ components:
           type: boolean
         published:
           type: boolean
+        studentFee:
+          type: integer
+          minimum: 0
+          description: Whole UGX charged to student participants
+        publicFee:
+          type: integer
+          minimum: 0
+          description: Whole UGX charged to public participants
+        track:
+          type:
+          - string
+          - 'null'
+          enum:
+          - PHOTOGRAPHY
+          - VIDEOGRAPHY
+          - CAMERA_OPERATIONS
+          - PODCAST_PRODUCTION
+          - CONTENT_CREATION
+          - MARKETING_BRANDING
+          - MUSIC_PRODUCTION
+          - SOUND_MIXING
+          - BUSINESS_MENTORSHIP
+          - OTHER
+          - null
+        modules:
+          type:
+          - string
+          - 'null'
+          maxLength: 2000
+        certificateTitle:
+          type:
+          - string
+          - 'null'
+          maxLength: 200
+        facilityId:
+          type:
+          - string
+          - 'null'
+          format: uuid
     TrainingSessionStatus:
       type: string
       description: DRAFT when not published; otherwise UPCOMING before the start, IN_PROGRESS until the end, then COMPLETED
@@ -11648,9 +11779,13 @@ components:
       - regNumber
       - department
       - contactEmail
+      - userId
+      - participantType
+      - fee
       - status
       - attendance
       - passed
+      - passedAt
       - registeredAt
       properties:
         id:
@@ -11667,6 +11802,20 @@ components:
           type:
           - string
           - 'null'
+        userId:
+          type:
+          - string
+          - 'null'
+        participantType:
+          type: string
+          enum:
+          - STUDENT
+          - PUBLIC
+          - ORGANISATION
+        fee:
+          type: integer
+          minimum: 0
+          description: Whole UGX charged to this participant
         status:
           type: string
           enum:
@@ -11683,6 +11832,11 @@ components:
         passed:
           type: boolean
           description: Set only for safety courses
+        passedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
         registeredAt:
           type: string
           format: date-time
@@ -11734,6 +11888,37 @@ components:
         publish:
           type: boolean
           description: Defaults to true; false creates a DRAFT
+        studentFee:
+          type: integer
+          minimum: 0
+          description: Whole UGX for student participants; defaults to `fee`
+        publicFee:
+          type: integer
+          minimum: 0
+          description: Whole UGX for public participants; defaults to `fee`
+        track:
+          type: string
+          enum:
+          - PHOTOGRAPHY
+          - VIDEOGRAPHY
+          - CAMERA_OPERATIONS
+          - PODCAST_PRODUCTION
+          - CONTENT_CREATION
+          - MARKETING_BRANDING
+          - MUSIC_PRODUCTION
+          - SOUND_MIXING
+          - BUSINESS_MENTORSHIP
+          - OTHER
+        modules:
+          type: string
+          maxLength: 2000
+        certificateTitle:
+          type: string
+          maxLength: 200
+        facilityId:
+          type: string
+          format: uuid
+          description: Optional facility used by this session
     RegisterTrainingParticipantRequest:
       type: object
       required:
@@ -11756,6 +11941,17 @@ components:
           type: string
           format: email
           maxLength: 254
+        participantType:
+          type: string
+          enum:
+          - STUDENT
+          - PUBLIC
+          - ORGANISATION
+          description: Defaults to PUBLIC
+        acceptedRulesVersion:
+          type: string
+          pattern: ^[a-fA-F0-9]{32}$
+          description: Current 32-character fingerprint of required published rules
     RecordTrainingAttendanceRequest:
       type: object
       required:
@@ -11786,6 +11982,11 @@ components:
       - notes
       - priority
       - version
+      - programName
+      - cohort
+      - outcome
+      - nextSteps
+      - progressPercent
       properties:
         id:
           type: string
@@ -11815,6 +12016,22 @@ components:
           type: integer
           format: int64
           description: Send it back on the next update to be told if someone else changed the follow-up first
+        programName:
+          type: string
+          maxLength: 200
+        cohort:
+          type: string
+          maxLength: 200
+        outcome:
+          type: string
+          maxLength: 1000
+        nextSteps:
+          type: string
+          maxLength: 1000
+        progressPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
     MentorshipFollowUpStatus:
       type: string
       enum:
@@ -11857,6 +12074,22 @@ components:
         notes:
           type: string
           maxLength: 2000
+        programName:
+          type: string
+          maxLength: 200
+        cohort:
+          type: string
+          maxLength: 200
+        outcome:
+          type: string
+          maxLength: 1000
+        nextSteps:
+          type: string
+          maxLength: 1000
+        progressPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
     UpdateMentorshipFollowUpRequest:
       type: object
       required:
@@ -11878,6 +12111,19 @@ components:
             refused with 409 and nothing changes.
 
             '
+        outcome:
+          type: string
+          maxLength: 1000
+          description: Omit to keep the current outcome
+        nextSteps:
+          type: string
+          maxLength: 1000
+          description: Omit to keep the current next steps
+        progressPercent:
+          type: integer
+          minimum: 0
+          maximum: 100
+          description: Omit to keep the current progress
     LoginRequest:
       type: object
       required:
@@ -12781,6 +13027,7 @@ components:
       - OBSERVER
       - TELECOMS_DOMAIN_OWNER
       - TEXTILE_DOMAIN_OWNER
+      - MULTIMEDIA_OFFICER
     CreateSubmissionRequest:
       type: object
       additionalProperties: false
@@ -18076,6 +18323,7 @@ components:
       - studio
       - assignee
       - status
+      - payment
       properties:
         id:
           type: string
@@ -18098,6 +18346,22 @@ components:
         description:
           type: string
           description: Left out when not set
+        payment:
+          $ref: '#/components/schemas/MediaBoardPayment'
+    MediaBoardPayment:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - NOT_REQUESTED
+          - AWAITING_PROOF
+          - PROOF_SUBMITTED
+          - CONFIRMED
+          - REJECTED
+          - FREE
     MediaBoardOverview:
       type: object
       required:
@@ -19753,6 +20017,7 @@ components:
           description: May be supplied only when moving to SIGNED.
     MediaRequestStatus:
       type: string
+      description: New requests begin in REQUESTED; board operations may advance them through delivery.
       enum:
       - REQUESTED
       - SCHEDULED
@@ -19794,8 +20059,15 @@ components:
       - submitterId
       - title
       - status
+      - priceListItemId
+      - quotedPriceUgx
+      - invoiceId
+      - paymentExempt
+      - deliveredAt
+      - deliveredBy
       - createdAt
       - updatedAt
+      - deliveryPayload
       properties:
         id:
           type: string
@@ -19819,6 +20091,25 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/MediaRequestStatus'
+        priceListItemId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        quotedPriceUgx:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          description: Whole UGX; 0 marks an explicitly free request
+        invoiceId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        paymentExempt:
+          type: boolean
+          description: True only when the request has an explicit zero-rate quote
         deliveredAt:
           type:
           - string
@@ -19850,10 +20141,15 @@ components:
       - submitterId
       - title
       - status
+      - priceListItemId
+      - quotedPriceUgx
+      - invoiceId
+      - paymentExempt
       - createdAt
       - updatedAt
       - briefStatus
       - boardCard
+      - deliveryPayload
       properties:
         id:
           type: string
@@ -19876,6 +20172,25 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/MediaRequestStatus'
+        priceListItemId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        quotedPriceUgx:
+          type:
+          - integer
+          - 'null'
+          minimum: 0
+          description: Whole UGX; 0 marks an explicitly free request
+        invoiceId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        paymentExempt:
+          type: boolean
+          description: True only when the request has an explicit zero-rate quote
         deliveredAt:
           type:
           - string
@@ -19926,6 +20241,33 @@ components:
           type: string
           minLength: 1
           maxLength: 255
+    MediaRequestQuoteRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - priceListItemId
+      properties:
+        priceListItemId:
+          type: string
+          format: uuid
+    MediaRequestQuoteResponse:
+      type: object
+      required:
+      - request
+      - invoice
+      - paymentStatus
+      properties:
+        request:
+          $ref: '#/components/schemas/MediaRequest'
+        invoice:
+          allOf:
+          - $ref: '#/components/schemas/Invoice'
+          nullable: true
+        paymentStatus:
+          type: string
+          enum:
+          - AWAITING_PROOF
+          - FREE
     MediaDeliverRequest:
       type: object
       additionalProperties: false

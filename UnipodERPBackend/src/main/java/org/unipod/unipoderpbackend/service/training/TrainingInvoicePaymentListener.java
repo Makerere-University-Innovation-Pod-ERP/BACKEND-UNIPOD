@@ -1,6 +1,8 @@
 package org.unipod.unipoderpbackend.service.training;
 
 import java.time.Clock;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -12,6 +14,8 @@ import org.unipod.unipoderpbackend.repository.training.TrainingParticipantReposi
 
 @Component
 public class TrainingInvoicePaymentListener {
+    private static final Logger LOGGER = LoggerFactory.getLogger(TrainingInvoicePaymentListener.class);
+
     private final TrainingParticipantRepository participants;
     private final Clock clock;
 
@@ -26,13 +30,42 @@ public class TrainingInvoicePaymentListener {
         if (event.sourceType() != InvoiceSourceType.SESSION || event.sourceId() == null) {
             return;
         }
-        participants.findByInvoiceId(event.invoiceId()).ifPresent(participant -> {
-            if (participant.getId().toString().equals(event.sourceId())
-                    && participant.getFee() > 0
-                    && participant.getStatus() == RegistrationStatus.PENDING_PAYMENT) {
-                participant.confirmPayment(clock.instant());
-                participants.saveAndFlush(participant);
+        var participant = participants.findByInvoiceId(event.invoiceId())
+                .or(() -> findLegacyParticipant(event.sourceId()));
+        participant.ifPresent(registration -> {
+            if (!registration.getId().toString().equalsIgnoreCase(event.sourceId())
+                    || registration.getFee() <= 0
+                    || (registration.getInvoiceId() != null
+                            && !registration.getInvoiceId().equals(event.invoiceId()))) {
+                return;
             }
+            if (registration.getStatus() == RegistrationStatus.CANCELLED) {
+                LOGGER.warn(
+                        "Verified invoice {} belongs to cancelled training participant {}; seat remains cancelled",
+                        event.invoiceId(),
+                        registration.getId());
+                return;
+            }
+            if (registration.getStatus() != RegistrationStatus.PENDING_PAYMENT) {
+                return;
+            }
+            if (registration.getInvoiceId() == null) {
+                registration.attachInvoice(event.invoiceId());
+            }
+            registration.confirmPayment(clock.instant());
+            participants.saveAndFlush(registration);
         });
+    }
+
+    private java.util.Optional<org.unipod.unipoderpbackend.model.training.TrainingParticipant> findLegacyParticipant(
+            String sourceId) {
+        if (sourceId == null) {
+            return java.util.Optional.empty();
+        }
+        try {
+            return participants.findById(java.util.UUID.fromString(sourceId));
+        } catch (IllegalArgumentException malformedSourceId) {
+            return java.util.Optional.empty();
+        }
     }
 }

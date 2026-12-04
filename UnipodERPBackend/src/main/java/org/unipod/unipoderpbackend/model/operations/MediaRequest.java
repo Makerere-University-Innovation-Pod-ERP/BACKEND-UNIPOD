@@ -45,6 +45,14 @@ public class MediaRequest {
     private Instant scheduledAt;
     @Column(length = 2000)
     private String description;
+    @Column(name = "price_list_item_id")
+    private UUID priceListItemId;
+    @Column(name = "quoted_price_ugx")
+    private Long quotedPriceUgx;
+    @Column(name = "invoice_id")
+    private UUID invoiceId;
+    @Column(name = "payment_exempt", nullable = false)
+    private boolean paymentExempt;
 
     protected MediaRequest() {}
     public MediaRequest(UUID id, String code, UUID briefId, UUID departmentOrderId, String submitterId, String title, Instant now) {
@@ -68,6 +76,16 @@ public class MediaRequest {
      * Skipping a step, repeating one or going back is a conflict, and so is moving a cancelled request.
      */
     public void moveTo(MediaBoardStatus target, String actor, Instant now) {
+        validateMoveTo(target);
+        if (target == MediaBoardStatus.DELIVERED) {
+            deliver(null, actor, now);
+        } else {
+            this.status = target.name();
+            this.updatedAt = now;
+        }
+    }
+
+    public void validateMoveTo(MediaBoardStatus target) {
         MediaBoardStatus current = MediaBoardStatus.shown(status)
                 .orElseThrow(() -> new MediaConflictException("A cancelled request cannot be moved."));
         MediaBoardStatus expected = switch (current) {
@@ -79,12 +97,6 @@ public class MediaRequest {
         if (target != expected) {
             throw new MediaConflictException(
                     "A " + label(current) + " request can only move to " + label(expected) + ".");
-        }
-        if (target == MediaBoardStatus.DELIVERED) {
-            deliver(null, actor, now);
-        } else {
-            this.status = target.name();
-            this.updatedAt = now;
         }
     }
 
@@ -105,6 +117,22 @@ public class MediaRequest {
         this.updatedAt = now;
     }
 
+    public void quote(UUID priceListItemId, long priceUgx, UUID invoiceId, Instant now) {
+        requireEditable();
+        if (quotedPriceUgx != null) {
+            throw new OperationsConflictException(
+                    "MEDIA_REQUEST_ALREADY_QUOTED", "A quote has already been issued for this request.");
+        }
+        if (priceUgx < 0 || (priceUgx == 0) != (invoiceId == null)) {
+            throw new IllegalArgumentException("A zero-price quote has no invoice; a paid quote requires one.");
+        }
+        this.priceListItemId = priceListItemId;
+        this.quotedPriceUgx = priceUgx;
+        this.invoiceId = invoiceId;
+        this.paymentExempt = priceUgx == 0;
+        this.updatedAt = now;
+    }
+
     private static String label(MediaBoardStatus status) {
         return status.name().toLowerCase(Locale.ROOT).replace('_', ' ');
     }
@@ -113,6 +141,10 @@ public class MediaRequest {
     public String getAssignee() { return assignee; }
     public Instant getScheduledAt() { return scheduledAt; }
     public String getDescription() { return description; }
+    public UUID getPriceListItemId() { return priceListItemId; }
+    public Long getQuotedPriceUgx() { return quotedPriceUgx; }
+    public UUID getInvoiceId() { return invoiceId; }
+    public boolean isPaymentExempt() { return paymentExempt; }
     public UUID getId() { return id; }
     public String getCode() { return code; }
     public UUID getBriefId() { return briefId; }

@@ -1,0 +1,135 @@
+package org.unipod.unipoderpbackend.service.training;
+
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.unipod.unipoderpbackend.dto.sector.SectorFilterOption;
+import org.unipod.unipoderpbackend.dto.training.CreateSessionRequest;
+import org.unipod.unipoderpbackend.exception.training.InvalidTrainingException;
+import org.unipod.unipoderpbackend.model.authorization.Actor;
+import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
+import org.unipod.unipoderpbackend.model.booking.Facility;
+import org.unipod.unipoderpbackend.model.booking.FacilityStatus;
+import org.unipod.unipoderpbackend.repository.booking.BookingRepository;
+import org.unipod.unipoderpbackend.repository.booking.FacilityRepository;
+import org.unipod.unipoderpbackend.repository.operations.TimetableBlockRepository;
+import org.unipod.unipoderpbackend.repository.training.TrainingParticipantRepository;
+import org.unipod.unipoderpbackend.repository.training.TrainingSessionRepository;
+import org.unipod.unipoderpbackend.service.audit.AuditService;
+import org.unipod.unipoderpbackend.service.config.ConfigService;
+import org.unipod.unipoderpbackend.service.finance.InvoiceService;
+import org.unipod.unipoderpbackend.service.operations.DepartmentAccess;
+import org.unipod.unipoderpbackend.service.rules.RuleAcceptanceService;
+
+@ExtendWith(MockitoExtension.class)
+class TrainingSessionServiceTest {
+    private static final Instant NOW = Instant.parse("2026-12-01T06:00:00Z");
+    private static final OffsetDateTime START = OffsetDateTime.ofInstant(NOW.plusSeconds(86400), ZoneOffset.UTC);
+
+    @Mock
+    private TrainingSessionRepository sessions;
+    @Mock
+    private TrainingParticipantRepository participants;
+    @Mock
+    private ConfigService config;
+    @Mock
+    private AuditService audit;
+    @Mock
+    private InvoiceService invoices;
+    @Mock
+    private DepartmentAccess departmentAccess;
+    @Mock
+    private RuleAcceptanceService ruleAcceptance;
+    @Mock
+    private BookingRepository bookings;
+    @Mock
+    private FacilityRepository facilities;
+    @Mock
+    private TimetableBlockRepository timetable;
+    @Mock
+    private TrainingInstructorAvailabilityService instructorAvailability;
+
+    private TrainingSessionService service;
+    private final UUID departmentId = UUID.randomUUID();
+    private final UUID facilityId = UUID.randomUUID();
+
+    @BeforeEach
+    void createService() {
+        service = new TrainingSessionService(
+                sessions,
+                participants,
+                config,
+                audit,
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                invoices,
+                departmentAccess,
+                ruleAcceptance,
+                bookings,
+                facilities,
+                timetable,
+                instructorAvailability);
+    }
+
+    @Test
+    void rejectsCapacityGreaterThanFacilityCapacity() {
+        when(config.departments()).thenReturn(List.of(new SectorFilterOption(departmentId, "Multimedia")));
+        when(sessions.existsInstructorConflict(
+                        org.mockito.ArgumentMatchers.anyString(),
+                        org.mockito.ArgumentMatchers.any(),
+                        org.mockito.ArgumentMatchers.any()))
+                .thenReturn(false);
+        Facility facility = new Facility(
+                facilityId, "Studio", "Building A", 8, FacilityStatus.AVAILABLE, "MULTIMEDIA",
+                "admin@example.test", NOW);
+        when(facilities.findByIdForUpdate(facilityId)).thenReturn(java.util.Optional.of(facility));
+
+        assertThrows(InvalidTrainingException.class,
+                () -> service.create(request(9), administrator()));
+
+        verify(sessions, never()).saveAndFlush(org.mockito.ArgumentMatchers.any());
+        verify(bookings, never()).existsConflict(
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any(),
+                org.mockito.ArgumentMatchers.any());
+    }
+
+    private CreateSessionRequest request(int capacity) {
+        return new CreateSessionRequest(
+                "Workshop",
+                "Facilitator",
+                START,
+                null,
+                capacity,
+                "Studio",
+                "",
+                departmentId,
+                0,
+                false,
+                true,
+                null,
+                null,
+                null,
+                null,
+                null,
+                facilityId);
+    }
+
+    private static Actor administrator() {
+        return new Actor("admin@example.test", ApiUserRole.ADMINISTRATOR, Set.of());
+    }
+}

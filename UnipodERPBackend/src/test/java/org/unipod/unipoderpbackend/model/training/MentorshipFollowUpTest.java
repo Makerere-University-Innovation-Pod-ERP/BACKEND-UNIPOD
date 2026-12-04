@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.unipod.unipoderpbackend.exception.training.InvalidTrainingException;
 import org.unipod.unipoderpbackend.exception.training.TrainingConflictException;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 
 class MentorshipFollowUpTest {
     private static final Instant NOW = Instant.parse("2026-11-12T05:00:00Z");
@@ -70,7 +71,7 @@ class MentorshipFollowUpTest {
         followUp.update(target, null, LATER);
 
         assertEquals(target, followUp.getStatus());
-        assertEquals(LATER, followUp.getUpdatedAt());
+        assertEquals(target == FollowUpStatus.PENDING_FOLLOW_UP ? NOW : LATER, followUp.getUpdatedAt());
     }
 
     @Test
@@ -81,6 +82,25 @@ class MentorshipFollowUpTest {
         followUp.update(FollowUpStatus.SCHEDULED, null, LATER);
 
         assertEquals("First notes", followUp.getNotes());
+    }
+
+    @Test
+    void storesTheDepartmentAsAnEnumAndDoesNotAdvanceOnAnIdenticalUpdate() {
+        MentorshipFollowUp followUp = new MentorshipFollowUp(
+                UUID.randomUUID(), "Check-in", "Amina", "Dr Okello", DATE, "Prototype",
+                null, "Notes", "multimedia", "", "", "", "", 0, NOW);
+
+        followUp.update(FollowUpStatus.PENDING_FOLLOW_UP, "Notes", null, null, null, LATER);
+
+        assertEquals(DepartmentCode.MULTIMEDIA, followUp.getDepartmentCode());
+        assertEquals(NOW, followUp.getUpdatedAt());
+    }
+
+    @Test
+    void rejectsAnUnknownDepartmentCode() {
+        assertThrows(InvalidTrainingException.class, () -> new MentorshipFollowUp(
+                UUID.randomUUID(), "Check-in", "Amina", "Dr Okello", DATE, "Prototype",
+                null, null, "UNKNOWN", "", "", "", "", 0, NOW));
     }
 
     @Test

@@ -2,6 +2,7 @@ package org.unipod.unipoderpbackend.dto.training;
 
 import java.util.List;
 
+/** Summary metrics and the scoped training and mentorship records visible to the caller. */
 public record TrainingOverviewResponse(
         long upcomingSessions,
         long seatsFilled,
