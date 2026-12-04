@@ -250,8 +250,8 @@ class BootcampReadCreateApiIntegrationTest {
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
 
         assertEquals(telecoms, jdbcTemplate.queryForObject(
-                "SELECT department_id FROM training_sessions WHERE id = ?",
-                UUID.fromString(created.get("id").asString()), UUID.class));
+                "SELECT department_id FROM training_sessions WHERE id = ?", UUID.class,
+                UUID.fromString(created.get("id").asString())));
     }
 
     @Test
