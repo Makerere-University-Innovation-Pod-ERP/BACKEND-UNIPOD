@@ -168,6 +168,7 @@ class BootcampEnrolApiIntegrationTest {
     @Test
     void anUnknownSessionOrAnotherDepartmentsSessionIsNotFound() throws Exception {
         mockMvc.perform(post("/telecoms/bootcamps/{id}/enroll", UUID.randomUUID()).with(admin())
+                        .header("X-Accepted-Rules-Version", "e7f677ce01de201e8ba7130f7d8dd9fd")
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isNotFound());
 
@@ -204,6 +205,7 @@ class BootcampEnrolApiIntegrationTest {
         mockMvc.perform(enrol(session, "{\"name\": \"A\", \"email\": \"a@b.ug\", \"phone\": \"1\"}", admin()))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(post("/telecoms/bootcamps/not-an-id/enroll").with(admin())
+                        .header("X-Accepted-Rules-Version", "e7f677ce01de201e8ba7130f7d8dd9fd")
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isBadRequest());
     }
@@ -235,7 +237,9 @@ class BootcampEnrolApiIntegrationTest {
 
     private static MockHttpServletRequestBuilder enrol(TrainingSession session, String json, RequestPostProcessor who) {
         return post("/telecoms/bootcamps/{id}/enroll", session.getId()).with(who)
-                .contentType(MediaType.APPLICATION_JSON).content(json);
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-Accepted-Rules-Version", "e7f677ce01de201e8ba7130f7d8dd9fd")
+                .content(json);
     }
 
     private static RequestPostProcessor admin() {

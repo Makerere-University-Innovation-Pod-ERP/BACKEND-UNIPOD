@@ -94,10 +94,7 @@ class MediaRequestBoardTest {
     private static MediaRequest requestIn(String stored) {
         MediaRequest request = new MediaRequest(
                 UUID.randomUUID(), "MRQ-TEST", null, null, "owner@test.local", "Podcast", T0);
-        if (!"IN_PRODUCTION".equals(stored)) {
-            // The constructor starts every request in production; tests need the other states too.
-            org.springframework.test.util.ReflectionTestUtils.setField(request, "status", stored);
-        }
+        org.springframework.test.util.ReflectionTestUtils.setField(request, "status", stored);
         return request;
     }
 }

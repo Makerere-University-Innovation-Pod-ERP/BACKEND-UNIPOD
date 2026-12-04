@@ -29,7 +29,9 @@ class MediaBoardReadApiIntegrationTest {
     static final ZodShape REQUEST_SHAPE = ZodShape.object()
             .string("id").string("title").nullableString("studio").string("assignee")
             .enumOf("status", "REQUESTED", "SCHEDULED", "IN_PRODUCTION", "DELIVERED")
-            .optionalString("date").optionalString("description");
+            .optionalString("date").optionalString("description")
+            .optionalNullableObjectOf("payment", ZodShape.object()
+                    .enumOf("status", "NOT_REQUESTED", "AWAITING_PROOF", "PROOF_SUBMITTED", "CONFIRMED", "REJECTED"));
     static final ZodShape OVERVIEW_SHAPE = ZodShape.object()
             .number("requestedCount").number("scheduledCount").number("inProductionCount").number("deliveredCount")
             .arrayOf("requests", REQUEST_SHAPE);
