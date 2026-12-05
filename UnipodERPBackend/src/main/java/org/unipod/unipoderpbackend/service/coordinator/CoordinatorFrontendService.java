@@ -252,7 +252,7 @@ public class CoordinatorFrontendService {
         ReviewSettings latest = reviewSettings.findTopByBriefIdOrderByRoundDesc(s.getId()).orElse(null);
         List<Assignment> assigns = new ArrayList<>();
         int completed = 0;
-        String mode = latest == null ? "PARALLEL" : latest.getMode().name();
+        String mode = latest == null ? "parallel" : latest.getMode().name().toLowerCase(Locale.ROOT);
         int required = latest == null ? 0 : latest.getReviewsNeeded();
         String due = latest == null || latest.getDueDate() == null ? null : latest.getDueDate().toString();
         if (latest != null) {
@@ -260,7 +260,7 @@ public class CoordinatorFrontendService {
             for (int i = 0; i < as.size(); i++) {
                 ReviewAssignment a = as.get(i);
                 Review rev = reviews.findByAssignmentId(a.getId()).orElse(null);
-                String status = rev == null ? "PENDING" : "SUBMITTED";
+                String status = rev == null ? "pending" : rev.getDecision().name().toLowerCase(Locale.ROOT);
                 if (rev != null) completed++;
                 assigns.add(new Assignment(a.getReviewerId(), displayReviewer(a.getReviewerId()), mode, i + 1, Math.max(as.size(), required), status, str(a.getCreatedAt()), due));
             }
@@ -280,7 +280,7 @@ public class CoordinatorFrontendService {
         for (int i = 0; i < as.size(); i++) {
             ReviewAssignment a = as.get(i);
             Review r = reviews.findByAssignmentId(a.getId()).orElse(null);
-            out.add(new ReviewerDecision(a.getReviewerId(), displayReviewer(a.getReviewerId()), i + 1, as.size(), r == null ? "PENDING" : "SUBMITTED", r == null ? null : nz(r.getComment()), r == null ? null : str(r.getSubmittedAt())));
+            out.add(new ReviewerDecision(a.getReviewerId(), displayReviewer(a.getReviewerId()), i + 1, as.size(), r == null ? "pending" : r.getDecision().name().toLowerCase(Locale.ROOT), r == null ? null : nz(r.getComment()), r == null ? null : str(r.getSubmittedAt())));
         }
         return out;
     }
@@ -295,10 +295,10 @@ public class CoordinatorFrontendService {
             for (int i = 0; i < as.size(); i++) {
                 ReviewAssignment a = as.get(i); Review r = reviews.findByAssignmentId(a.getId()).orElse(null);
                 if (r != null) completed++;
-                decs.add(new ReviewerDecision(a.getReviewerId(), displayReviewer(a.getReviewerId()), i + 1, as.size(), r == null ? "PENDING" : "SUBMITTED", r == null ? null : nz(r.getComment()), r == null ? null : str(r.getSubmittedAt())));
+                decs.add(new ReviewerDecision(a.getReviewerId(), displayReviewer(a.getReviewerId()), i + 1, as.size(), r == null ? "pending" : r.getDecision().name().toLowerCase(Locale.ROOT), r == null ? null : nz(r.getComment()), r == null ? null : str(r.getSubmittedAt())));
             }
             Instant closed = decs.stream().map(ReviewerDecision::decidedAt).filter(Objects::nonNull).map(this::parseInstant).max(Comparator.naturalOrder()).orElse(null);
-            rounds.add(new ReviewRound(rs.getRound(), 1, rs.getMode().name(), rs.getReviewsNeeded(), completed, closed == null ? null : str(closed), decs));
+            rounds.add(new ReviewRound(rs.getRound(), 1, rs.getMode().name().toLowerCase(Locale.ROOT), rs.getReviewsNeeded(), completed, closed == null ? null : str(closed), decs));
         }
         return rounds;
     }
