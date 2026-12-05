@@ -30,6 +30,11 @@ public class DepartmentLookup {
 
     /** Whether a free-text sector name is one of the department's supported spellings. */
     public boolean isSectorName(DepartmentCode department, String name) {
+        return isDepartmentName(department, name);
+    }
+
+    /** Whether a free-text department name is one of the department's supported spellings. */
+    public boolean isDepartmentName(DepartmentCode department, String name) {
         List<String> names = NAMES.get(department);
         return name != null && names.contains(normalize(name));
     }

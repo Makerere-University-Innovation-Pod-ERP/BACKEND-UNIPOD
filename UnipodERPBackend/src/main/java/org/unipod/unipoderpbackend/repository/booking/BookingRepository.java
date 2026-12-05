@@ -52,6 +52,36 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             Pageable pageable
     );
 
+    @EntityGraph(attributePaths = "facility")
+    Page<Booking> findAllByFacility_IdInOrderByStartsAtDescIdDesc(
+            Collection<UUID> facilityIds,
+            Pageable pageable
+    );
+
+    @EntityGraph(attributePaths = "facility")
+    Page<Booking> findAllByFacility_IdInAndStatusOrderByStartsAtDescIdDesc(
+            Collection<UUID> facilityIds,
+            BookingStatus status,
+            Pageable pageable
+    );
+
+    @EntityGraph(attributePaths = "facility")
+    Page<Booking> findAllByFacility_IdInAndStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAtAscIdAsc(
+            Collection<UUID> facilityIds,
+            Instant from,
+            Instant to,
+            Pageable pageable
+    );
+
+    @EntityGraph(attributePaths = "facility")
+    Page<Booking> findAllByFacility_IdInAndStatusAndStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAtAscIdAsc(
+            Collection<UUID> facilityIds,
+            BookingStatus status,
+            Instant from,
+            Instant to,
+            Pageable pageable
+    );
+
     @Query("""
             select (count(booking) > 0)
             from Booking booking

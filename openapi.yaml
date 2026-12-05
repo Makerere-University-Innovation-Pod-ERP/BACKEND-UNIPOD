@@ -9131,7 +9131,9 @@ paths:
       - SECTOR_OFFICER
       - FINANCE_OFFICER
       - SUBMITTER
+      - MULTIMEDIA_OFFICER
       summary: Create a booking for the authenticated user
+      description: Multimedia Officers may create facility bookings only for Multimedia facilities.
       requestBody:
         required: true
         content:
@@ -9169,7 +9171,9 @@ paths:
       - SECTOR_OFFICER
       - FINANCE_OFFICER
       - OBSERVER
-      summary: List all bookings
+      - MULTIMEDIA_OFFICER
+      summary: List bookings
+      description: Multimedia Officers receive bookings only for Multimedia facilities.
       parameters:
       - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/Size'
@@ -11663,12 +11667,13 @@ paths:
       - FINANCE_OFFICER
       - SUBMITTER
       - OBSERVER
+      - MULTIMEDIA_OFFICER
       summary: List timetable blocks that overlap a time window
       description: '`from` and `to` are required by the service even though they are optional at binding time;
 
         `to` must be after `from`, otherwise the call returns `422`. Blocks are ordered by start time
 
-        and optionally filtered by facility.
+        and optionally filtered by facility. Multimedia Officers must filter to a Multimedia facility.
 
         '
       parameters:
