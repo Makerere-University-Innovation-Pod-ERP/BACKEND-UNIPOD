@@ -88,6 +88,17 @@ auth:
 # Public links (password setup, submitter portal)
 app:
   public-base-url: ${APP_PUBLIC_BASE_URL:http://localhost:5173}
+  # The operations modules resolve these departments by name, so they must exist. This bootstrap is
+  # idempotent and safe to leave on in production; override the values per environment.
+  departments:
+    bootstrap:
+      enabled: ${DEPARTMENTS_BOOTSTRAP_ENABLED:true}
+    multimedia:
+      name: ${MULTIMEDIA_DEPARTMENT_NAME:Multimedia}
+      notification-email: ${MULTIMEDIA_NOTIFICATION_EMAIL:multimedia@unipod.test}
+      facility-name: ${MULTIMEDIA_FACILITY_NAME:Multimedia Studio}
+      facility-location: ${MULTIMEDIA_FACILITY_LOCATION:}
+      facility-capacity: ${MULTIMEDIA_FACILITY_CAPACITY:10}
 
 # CORS Configuration (Allowing your frontend app origins)
 cors:

@@ -45,6 +45,20 @@ public class DepartmentLookup {
                 names.toArray()).stream().findFirst();
     }
 
+    /**
+     * Any sector standing for the department, active or not. Setup uses this so it can reactivate a
+     * department that was switched off instead of inserting a duplicate that the name index would reject.
+     */
+    public Optional<UUID> anySectorId(DepartmentCode department) {
+        List<String> names = NAMES.get(department);
+        return jdbcTemplate.query(
+                "SELECT id FROM sectors WHERE btrim(regexp_replace(lower(name), '[\\s_-]+', ' ', 'g')) IN ("
+                        + marks(names)
+                        + ") ORDER BY active DESC, name LIMIT 1",
+                (resultSet, row) -> resultSet.getObject("id", UUID.class),
+                names.toArray()).stream().findFirst();
+    }
+
     /** Every active sector standing for the department (a department may be spelled more than one way). */
     public List<UUID> sectorIds(DepartmentCode department) {
         List<String> names = NAMES.get(department);
