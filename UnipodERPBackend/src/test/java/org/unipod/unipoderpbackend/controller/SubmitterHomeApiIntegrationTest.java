@@ -196,7 +196,8 @@ class SubmitterHomeApiIntegrationTest {
                   "category": "general",
                   "title": "Submitted brief",
                   "purpose": "A brief that is already in the workflow",
-                  "problemAddressed": "Submitted records must be retained"
+                  "problemAddressed": "Submitted records must be retained",
+                  "acceptedRulesVersion": "2026-01"
                 }
                 """);
         mockMvc.perform(post("/submissions/{id}/submit", submittedId)
