@@ -73,6 +73,15 @@ public class PriceListService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
+    public PriceListItemResponse get(Actor actor, UUID id) {
+        PriceListItem item = require(id);
+        if (!canManage(actor) && !item.isActive() && !canPropose(actor, item.getDepartmentId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The price list item was not found.");
+        }
+        return PriceListItemResponse.from(item);
+    }
+
     @Transactional
     public PriceListItemResponse create(Actor actor, PriceListItemRequest request) {
         PriceItemStatus status;
@@ -123,6 +132,24 @@ public class PriceListService {
         audit.log(new AuditEvent(actor, "price_list_item.changed", ENTITY, item.getId(),
                 before, PriceListItemResponse.snapshot(item), item.getDepartmentId()));
         return PriceListItemResponse.from(item);
+    }
+
+    /**
+     * Retires an item instead of deleting the row: media requests and invoices point at prices, and
+     * historical records must keep resolving. A retired item can no longer be billed.
+     */
+    @Transactional
+    public void retire(Actor actor, UUID id) {
+        PriceListItem item = require(id);
+        authorization.authorize(actor, AuthorizationAction.PRICE_LIST_MANAGE, resource(item.getDepartmentId()));
+        if (item.getStatus() == PriceItemStatus.RETIRED) {
+            return;
+        }
+        var before = PriceListItemResponse.snapshot(item);
+        item.change(null, null, null, null, PriceItemStatus.RETIRED, clock.instant());
+        items.saveAndFlush(item);
+        audit.log(new AuditEvent(actor, "price_list_item.retired", ENTITY, item.getId(),
+                before, PriceListItemResponse.snapshot(item), item.getDepartmentId()));
     }
 
     @Transactional

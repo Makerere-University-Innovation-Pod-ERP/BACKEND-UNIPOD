@@ -1,0 +1,22 @@
+package org.unipod.unipoderpbackend.dto.operations;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
+import java.util.UUID;
+import tools.jackson.databind.JsonNode;
+
+public record UpdateMediaContractRequest(
+        @NotBlank @Size(max = 255) String client,
+        @NotBlank @Size(max = 255) String event_name,
+        @NotNull LocalDate event_date,
+        @Size(max = 255) String venue,
+        @Positive long agreed_price,
+        @Pattern(regexp = "(?i)^[A-Z]{3}$") @Size(max = 3) String currency,
+        JsonNode milestone_payment_dates,
+        UUID signed_contract_doc_id,
+        JsonNode assigned_staff
+) {}

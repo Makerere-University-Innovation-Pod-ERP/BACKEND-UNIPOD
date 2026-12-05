@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.dto.finance.CreateInvoiceRequest;
 import org.unipod.unipoderpbackend.dto.operations.MediaContractRequest;
 import org.unipod.unipoderpbackend.dto.operations.MediaContractStatusRequest;
+import org.unipod.unipoderpbackend.dto.operations.UpdateMediaContractRequest;
 import org.unipod.unipoderpbackend.exception.operations.InvalidOperationsRequestException;
 import org.unipod.unipoderpbackend.exception.operations.OperationsNotFoundException;
 import org.unipod.unipoderpbackend.model.finance.InvoiceSourceType;
@@ -39,6 +40,11 @@ public class MediaContractService {
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list() {
         return contracts.findAllByOrderByEventDateDescCreatedAtDesc().stream().map(this::toResponse).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Map<String, Object> get(UUID id) {
+        return toResponse(require(id));
     }
 
     @Transactional
@@ -74,9 +80,44 @@ public class MediaContractService {
     }
 
     @Transactional
+    public Map<String, Object> update(UUID id, UpdateMediaContractRequest request, String actor) {
+        MediaContract contract = require(id);
+        if (request.signed_contract_doc_id() != null
+                && !documents.existsById(request.signed_contract_doc_id())) {
+            throw new OperationsNotFoundException("Signed contract document not found.");
+        }
+        String previousClient = contract.getClient();
+        String previousEvent = contract.getEventName();
+        String milestones = request.milestone_payment_dates() == null
+                ? contract.getMilestonePaymentDates() : writeJson(request.milestone_payment_dates());
+        String staff = request.assigned_staff() == null
+                ? contract.getAssignedStaff() : writeJson(request.assigned_staff());
+        UUID documentId = request.signed_contract_doc_id() == null
+                ? contract.getSignedContractDocId() : request.signed_contract_doc_id();
+        contract.updateDetails(request.client(), request.event_name(), request.event_date(), request.venue(),
+                request.agreed_price(), request.currency(), milestones, documentId, staff, clock.instant());
+        contracts.saveAndFlush(contract);
+        auditTrail.record(actor, "media_contract.updated", "media_contract", contract.getId(),
+                AuditTrail.details("client", previousClient, "eventName", previousEvent),
+                AuditTrail.details("client", contract.getClient(), "eventName", contract.getEventName()));
+        return toResponse(contract);
+    }
+
+    @Transactional
+    public void delete(UUID id, String actor) {
+        MediaContract contract = require(id);
+        contract.assertEditable();
+        String code = contract.getCode();
+        String client = contract.getClient();
+        contracts.delete(contract);
+        contracts.flush();
+        auditTrail.record(actor, "media_contract.deleted", "media_contract", id,
+                AuditTrail.details("code", code, "client", client), null);
+    }
+
+    @Transactional
     public Map<String, Object> transition(UUID id, MediaContractStatusRequest request, String actor) {
-        MediaContract contract = contracts.findById(id)
-                .orElseThrow(() -> new OperationsNotFoundException("Media contract not found."));
+        MediaContract contract = require(id);
         if (request.signedContractDocId() != null
                 && !documents.existsById(request.signedContractDocId())) {
             throw new OperationsNotFoundException("Signed contract document not found.");
@@ -89,6 +130,11 @@ public class MediaContractService {
                 AuditTrail.details("status", previous),
                 AuditTrail.details("status", contract.getStatus()));
         return toResponse(contract);
+    }
+
+    private MediaContract require(UUID id) {
+        return contracts.findById(id)
+                .orElseThrow(() -> new OperationsNotFoundException("Media contract not found."));
     }
 
     private void generateMilestoneInvoices(MediaContract c, MediaContractRequest request, String actor) {

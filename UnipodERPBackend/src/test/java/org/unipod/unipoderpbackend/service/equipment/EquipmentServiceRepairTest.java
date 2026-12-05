@@ -28,6 +28,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.unipod.unipoderpbackend.dto.equipment.UpdateEquipmentRepairRequest;
+import org.unipod.unipoderpbackend.exception.equipment.EquipmentConflictException;
 import org.unipod.unipoderpbackend.exception.equipment.EquipmentNotFoundException;
 import org.unipod.unipoderpbackend.exception.equipment.InvalidEquipmentException;
 import org.unipod.unipoderpbackend.model.audit.AuditEvent;
@@ -52,6 +53,8 @@ class EquipmentServiceRepairTest {
     @Mock
     private EquipmentItemRepository equipment;
     @Mock
+    private org.unipod.unipoderpbackend.repository.equipment.EquipmentLoanRepository loans;
+    @Mock
     private FaultReportRepository reports;
     @Mock
     private DepartmentAccess access;
@@ -68,6 +71,7 @@ class EquipmentServiceRepairTest {
     void createService() {
         service = new EquipmentService(
                 equipment,
+                loans,
                 reports,
                 access,
                 audit,
@@ -175,6 +179,52 @@ class EquipmentServiceRepairTest {
         assertEquals("Technician A", report.getAssignedTo());
         verify(reports, never()).saveAndFlush(any(FaultReport.class));
         verifyNoInteractions(audit);
+    }
+
+    @Test
+    void refusesToDeleteEquipmentWithLoanHistory() {
+        EquipmentItem item = equipmentItem();
+        when(equipment.findByIdForUpdate(item.getId())).thenReturn(Optional.of(item));
+        when(loans.existsByEquipmentId(item.getId())).thenReturn(true);
+
+        assertThrows(EquipmentConflictException.class,
+                () -> service.delete(actor(), DEPARTMENT, item.getId()));
+
+        verify(equipment, never()).delete(any(EquipmentItem.class));
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void refusesToDeleteEquipmentWithFaultHistory() {
+        EquipmentItem item = equipmentItem();
+        when(equipment.findByIdForUpdate(item.getId())).thenReturn(Optional.of(item));
+        when(loans.existsByEquipmentId(item.getId())).thenReturn(false);
+        when(reports.existsByEquipmentId(item.getId())).thenReturn(true);
+
+        assertThrows(EquipmentConflictException.class,
+                () -> service.delete(actor(), DEPARTMENT, item.getId()));
+
+        verify(equipment, never()).delete(any(EquipmentItem.class));
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    void deletesEquipmentWithoutLoanOrFaultHistoryAndRecordsIt() {
+        EquipmentItem item = equipmentItem();
+        when(equipment.findByIdForUpdate(item.getId())).thenReturn(Optional.of(item));
+        when(loans.existsByEquipmentId(item.getId())).thenReturn(false);
+        when(reports.existsByEquipmentId(item.getId())).thenReturn(false);
+
+        service.delete(actor(), DEPARTMENT, item.getId());
+
+        verify(equipment).delete(item);
+        verify(equipment).flush();
+        verify(audit).log(any());
+    }
+
+    private static EquipmentItem equipmentItem() {
+        return new EquipmentItem(
+                UUID.randomUUID(), DEPARTMENT, "Projector", "Display", "MM-001", 2, "Store", "", NOW);
     }
 
     private static EquipmentItem faultyEquipment() {

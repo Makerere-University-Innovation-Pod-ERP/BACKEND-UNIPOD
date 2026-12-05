@@ -5,8 +5,10 @@ import static org.hamcrest.Matchers.matchesPattern;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -359,6 +361,93 @@ class MultimediaEquipmentApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"equipmentId\": \"%s\", \"description\": \"a\\u0000b\"}".formatted(id)))
                 .andExpect(status().isUnprocessableContent());
+    }
+
+    // ---- update and delete ------------------------------------------------------------------------------------
+
+    @Test
+    void updatesAnItemAndAuditsIt() throws Exception {
+        EquipmentFixtures fixtures = fixtures();
+        UUID id = fixtures.equipment("MULTIMEDIA", "Old projector", 2, 2, "AVAILABLE");
+        String actor = EquipmentFixtures.email("editor");
+        String newTag = "MM-NEW-" + UUID.randomUUID();
+
+        mockMvc.perform(put(PATH + "/{id}", id).with(EquipmentFixtures.as(actor, "ADMINISTRATOR"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name": "New projector", "category": "Display", "assetTag": "%s",
+                                 "totalQuantity": 3, "location": "Studio B", "note": "Replaced lamp"}
+                                """.formatted(newTag)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value("New projector"))
+                .andExpect(jsonPath("$.assetTag").value(newTag))
+                .andExpect(jsonPath("$.totalQuantity").value(3))
+                .andExpect(jsonPath("$.availableQuantity").value(3))
+                .andExpect(jsonPath("$.location").value("Studio B"));
+
+        entityManager.flush();
+        List<Map<String, Object>> entries = fixtures.auditEntries(actor, "equipment.updated");
+        assertEquals(1, entries.size());
+        assertTrue(String.valueOf(entries.get(0).get("after_text")).contains(newTag));
+        assertFalse(String.valueOf(entries.get(0).get("after_text")).contains("Replaced lamp"));
+    }
+
+    @Test
+    void refusesADuplicateTagAndATotalBelowTheUnitsOnLoan() throws Exception {
+        EquipmentFixtures fixtures = fixtures();
+        UUID id = fixtures.equipment("MULTIMEDIA", "Camera", 4, 2, "AVAILABLE");
+        UUID other = fixtures.equipment("MULTIMEDIA", "Lens", 1, 1, "AVAILABLE");
+        String otherTag = (String) fixtures.equipmentRow(other).get("asset_tag");
+
+        mockMvc.perform(put(PATH + "/{id}", id).with(EquipmentFixtures.as("ADMINISTRATOR"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Camera\", \"assetTag\": \"%s\", \"totalQuantity\": 4}".formatted(otherTag)))
+                .andExpect(status().isConflict());
+        mockMvc.perform(put(PATH + "/{id}", id).with(EquipmentFixtures.as("ADMINISTRATOR"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\": \"Camera\", \"assetTag\": \"%s\", \"totalQuantity\": 1}"
+                                .formatted(fixtures.equipmentRow(id).get("asset_tag"))))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void deletesAnItemWithoutHistoryButKeepsOneWithFaults() throws Exception {
+        EquipmentFixtures fixtures = fixtures();
+        UUID fresh = fixtures.equipment("MULTIMEDIA", "Spare cable", 1, 1, "AVAILABLE");
+        UUID faulty = fixtures.equipment("MULTIMEDIA", "Broken light", 1, 1, "AVAILABLE");
+        String actor = EquipmentFixtures.email("deleter");
+
+        mockMvc.perform(post(PATH + "/report-fault").with(EquipmentFixtures.as("ADMINISTRATOR"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"equipmentId\": \"%s\", \"description\": \"Dead\"}".formatted(faulty)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(delete(PATH + "/{id}", fresh).with(EquipmentFixtures.as(actor, "ADMINISTRATOR")))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(delete(PATH + "/{id}", faulty).with(EquipmentFixtures.as("ADMINISTRATOR")))
+                .andExpect(status().isConflict());
+
+        entityManager.flush();
+        assertEquals(0, jdbc.queryForObject(
+                "SELECT count(*) FROM equipment_items WHERE id = ?", Integer.class, fresh));
+        assertEquals(1, jdbc.queryForObject(
+                "SELECT count(*) FROM equipment_items WHERE id = ?", Integer.class, faulty));
+        assertEquals(1, fixtures.auditEntries(actor, "equipment.deleted").size());
+    }
+
+    @Test
+    void onlyManagersMayUpdateOrDelete() throws Exception {
+        UUID id = fixtures().equipment("MULTIMEDIA", "Guarded item", 1, 1, "AVAILABLE");
+        String json = "{\"name\": \"Guarded item\", \"assetTag\": \"T-%s\", \"totalQuantity\": 1}"
+                .formatted(UUID.randomUUID());
+
+        for (String role : EquipmentFixtures.ROLES_THAT_CANNOT_MANAGE) {
+            mockMvc.perform(put(PATH + "/{id}", id).with(EquipmentFixtures.as(role))
+                            .contentType(MediaType.APPLICATION_JSON).content(json))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(delete(PATH + "/{id}", id).with(EquipmentFixtures.as(role)))
+                    .andExpect(status().isForbidden());
+        }
     }
 
     private static String body(String name, int total) {

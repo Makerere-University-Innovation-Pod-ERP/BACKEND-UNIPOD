@@ -2,6 +2,7 @@ package org.unipod.unipoderpbackend.service.media;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -28,8 +29,10 @@ class MediaBoardServiceTest {
 
     private final MediaRequestRepository requests = mock(MediaRequestRepository.class);
     private final MediaPaymentStatusResolver paymentStatus = mock(MediaPaymentStatusResolver.class);
+    private final DepartmentAccess access = mock(DepartmentAccess.class);
+    private final AuditService audit = mock(AuditService.class);
     private final MediaBoardService service = new MediaBoardService(
-            requests, mock(DepartmentAccess.class), mock(AuditService.class),
+            requests, access, audit,
             mock(NotificationService.class), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC), paymentStatus);
     private final Actor actor = new Actor("media@example.org", ApiUserRole.MULTIMEDIA_OFFICER, Set.of());
 
@@ -60,6 +63,64 @@ class MediaBoardServiceTest {
         assertEquals("A request can only be scheduled once Finance confirms payment.", exception.getReason());
         assertEquals("REQUESTED", request.getStatus());
         verify(requests, never()).saveAndFlush(request);
+    }
+
+    @Test
+    void cancelsAnOpenRequestAndRecordsIt() {
+        MediaRequest request = request();
+        when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
+
+        service.cancel(REQUEST_ID, actor);
+
+        assertEquals("CANCELLED", request.getStatus());
+        verify(requests).saveAndFlush(request);
+        verify(audit).log(any());
+    }
+
+    @Test
+    void refusesToCancelADeliveredOrCompletedRequest() {
+        MediaRequest delivered = request();
+        delivered.deliver(null, "media@example.org", NOW);
+        when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(delivered));
+
+        MediaConflictException deliveredFailure = assertThrows(
+                MediaConflictException.class, () -> service.cancel(REQUEST_ID, actor));
+        assertEquals("A delivered or completed request cannot be cancelled.", deliveredFailure.getReason());
+
+        MediaRequest completed = request();
+        completed.deliver(null, "media@example.org", NOW);
+        completed.complete(NOW);
+        when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(completed));
+
+        assertThrows(MediaConflictException.class, () -> service.cancel(REQUEST_ID, actor));
+        verify(requests, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void refusesToCancelARequestWithAnInvoice() {
+        MediaRequest request = request();
+        request.quote(UUID.randomUUID(), 100_000, UUID.randomUUID(), NOW);
+        when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
+
+        MediaConflictException exception = assertThrows(
+                MediaConflictException.class, () -> service.cancel(REQUEST_ID, actor));
+
+        assertEquals("A quoted request cannot be cancelled. Cancel or credit its invoice first.",
+                exception.getReason());
+        verify(requests, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void leavesAnAlreadyCancelledRequestAlone() {
+        MediaRequest request = request();
+        request.cancel(NOW);
+        when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
+
+        service.cancel(REQUEST_ID, actor);
+
+        assertEquals("CANCELLED", request.getStatus());
+        verify(requests, never()).saveAndFlush(any());
+        verify(audit, never()).log(any());
     }
 
     private static MediaRequest request() {

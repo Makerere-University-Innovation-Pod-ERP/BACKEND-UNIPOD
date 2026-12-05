@@ -15,6 +15,7 @@ import org.unipod.unipoderpbackend.exception.training.TrainingNotFoundException;
 import org.unipod.unipoderpbackend.model.audit.AuditEvent;
 import org.unipod.unipoderpbackend.model.authorization.Actor;
 import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
+import org.unipod.unipoderpbackend.model.training.FollowUpStatus;
 import org.unipod.unipoderpbackend.model.training.MentorshipFollowUp;
 import org.unipod.unipoderpbackend.repository.training.MentorshipFollowUpRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditService;
@@ -111,6 +112,27 @@ public class MentorshipService {
                         "notesChanged", notesChanged,
                         "detailsChanged", detailsChanged)));
         return FollowUpResponse.from(followUp);
+    }
+
+    @Transactional
+    public void delete(UUID id, Actor actor) {
+        MentorshipFollowUp followUp = followUps.findById(id).orElseThrow(TrainingNotFoundException::followUp);
+        requireMultimediaScope(actor, followUp);
+        if (followUp.getStatus() == FollowUpStatus.COMPLETED) {
+            throw new TrainingConflictException("A completed follow-up cannot be deleted.");
+        }
+        audit.log(AuditEvent.changed(
+                actor,
+                "training.follow_up.deleted",
+                FOLLOW_UP_ENTITY,
+                id,
+                Map.of(
+                        "status", followUp.getStatus().name(),
+                        "priority", followUp.getPriority().name(),
+                        "scheduledDate", followUp.getScheduledDate().toString()),
+                null));
+        followUps.delete(followUp);
+        followUps.flush();
     }
 
     private static void requireMultimediaScope(Actor actor, MentorshipFollowUp followUp) {

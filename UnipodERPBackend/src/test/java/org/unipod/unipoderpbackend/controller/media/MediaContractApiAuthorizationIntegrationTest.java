@@ -2,9 +2,12 @@ package org.unipod.unipoderpbackend.controller.media;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.UUID;
@@ -67,6 +70,42 @@ class MediaContractApiAuthorizationIntegrationTest {
         mockMvc.perform(patch("/media/contracts/{id}/status", receptionContract).with(as("RECEPTIONIST"))
                         .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"CANCELLED\"}"))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void aDraftContractCanBeReadUpdatedAndDeletedButFinanceMayOnlyReadIt() throws Exception {
+        UUID id = createContract();
+
+        mockMvc.perform(get("/media/contracts/{id}", id).with(as("FINANCE_OFFICER")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.client").value("Client"));
+
+        mockMvc.perform(put("/media/contracts/{id}", id).with(as("ADMINISTRATOR"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"client":"Updated client","event_name":"Updated event",
+                                 "event_date":"2027-02-01","venue":"Main hall","agreed_price":2000,
+                                 "currency":"UGX"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.client").value("Updated client"))
+                .andExpect(jsonPath("$.eventName").value("Updated event"))
+                .andExpect(jsonPath("$.agreedPrice").value(2000));
+
+        mockMvc.perform(put("/media/contracts/{id}", id).with(as("FINANCE_OFFICER"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"client":"Updated client","event_name":"Updated event",
+                                 "event_date":"2027-02-01","agreed_price":2000,"currency":"UGX"}
+                                """))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/media/contracts/{id}", id).with(as("FINANCE_OFFICER")))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/media/contracts/{id}", id).with(as("ADMINISTRATOR")))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/media/contracts/{id}", id).with(as("ADMINISTRATOR")))
+                .andExpect(status().isNotFound());
     }
 
     private UUID createContract() throws Exception {

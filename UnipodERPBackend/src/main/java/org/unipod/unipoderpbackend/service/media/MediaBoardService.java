@@ -81,6 +81,23 @@ public class MediaBoardService {
     }
 
     @Transactional
+    public void cancel(UUID id, Actor actor) {
+        access.requireManage(actor, DepartmentCode.MULTIMEDIA);
+        MediaRequest request = lock(id);
+        if (request.getInvoiceId() != null) {
+            throw new MediaConflictException(
+                    "A quoted request cannot be cancelled. Cancel or credit its invoice first.");
+        }
+        String before = request.getStatus();
+        if (!request.cancel(clock.instant())) {
+            return;
+        }
+        requests.saveAndFlush(request);
+        audit.log(AuditEvent.changed(actor, "media_request.cancelled", ENTITY, id,
+                Map.of("status", before), Map.of("status", request.getStatus())));
+    }
+
+    @Transactional
     public MediaBoardRequest updateDetails(UUID id, UpdateMediaDetailsRequest change, Actor actor) {
         access.requireManage(actor, DepartmentCode.MULTIMEDIA);
         MediaRequest request = lock(id);

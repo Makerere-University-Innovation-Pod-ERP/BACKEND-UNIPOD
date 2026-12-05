@@ -1,7 +1,9 @@
 package org.unipod.unipoderpbackend.controller.partner;
 
 import static org.hamcrest.Matchers.contains;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -125,6 +127,22 @@ class PartnerApiIntegrationTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/operations/partners/overview").with(user(actor()).roles("SUBMITTER")))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deletingAPartnerRemovesItAndRefusesNonManagers() throws Exception {
+        Partner partner = seed("Delete Co " + UUID.randomUUID(), null);
+
+        mockMvc.perform(delete("/operations/partners/{id}", partner.getId())
+                        .with(user(actor()).roles("SUBMITTER")))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/operations/partners/{id}", partner.getId())
+                        .with(user(actor()).roles("ADMINISTRATOR")))
+                .andExpect(status().isNoContent());
+        assertFalse(repository.existsById(partner.getId()));
+        mockMvc.perform(delete("/operations/partners/{id}", UUID.randomUUID())
+                        .with(user(actor()).roles("ADMINISTRATOR")))
+                .andExpect(status().isNotFound());
     }
 
     @Test

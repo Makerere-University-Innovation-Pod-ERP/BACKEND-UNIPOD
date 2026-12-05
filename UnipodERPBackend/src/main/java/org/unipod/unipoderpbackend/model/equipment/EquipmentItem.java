@@ -89,6 +89,34 @@ public class EquipmentItem {
         this.updatedAt = now;
     }
 
+    /**
+     * Renames or recounts an item. Units already out on loan are kept out, so the new total cannot fall below them.
+     */
+    public void updateDetails(String name, String category, String assetTag, int totalQuantity, String location,
+                              String note, Instant now) {
+        if (totalQuantity < 1) {
+            throw new InvalidEquipmentException("The total quantity must be at least 1.");
+        }
+        int onLoan = this.totalQuantity - this.availableQuantity;
+        if (totalQuantity < onLoan) {
+            throw new EquipmentConflictException("Only " + onLoan + " of " + this.name + " "
+                    + (onLoan == 1 ? "is" : "are") + " out on loan; the total cannot be lower than that.");
+        }
+        this.name = required(name, "The name");
+        this.category = category == null ? "" : category.trim();
+        this.assetTag = required(assetTag, "The asset tag");
+        this.totalQuantity = totalQuantity;
+        this.availableQuantity = totalQuantity - onLoan;
+        if (this.availableQuantity == 0 && (state == EquipmentState.AVAILABLE || state == EquipmentState.IN_USE)) {
+            state = EquipmentState.LOANED;
+        } else if (this.availableQuantity > 0 && state == EquipmentState.LOANED) {
+            state = EquipmentState.AVAILABLE;
+        }
+        this.location = location == null ? "" : location.trim();
+        this.note = note == null ? "" : note.trim();
+        this.updatedAt = now;
+    }
+
     /** Faulty or in-maintenance equipment cannot be lent, and nobody can borrow more units than are free. */
     public void requireLendable(int units) {
         requirePositive(units);

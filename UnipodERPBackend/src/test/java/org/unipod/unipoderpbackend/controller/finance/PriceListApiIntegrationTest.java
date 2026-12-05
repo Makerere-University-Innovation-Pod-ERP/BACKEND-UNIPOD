@@ -1,5 +1,6 @@
 package org.unipod.unipoderpbackend.controller.finance;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -119,6 +120,29 @@ class PriceListApiIntegrationTest {
         create(finance, textile, "Bad price", -1)
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errors[0].field").value("priceUgx"));
+    }
+
+    @Test
+    void aPriceCanBeReadAndRetiredRatherThanDeleted() throws Exception {
+        String body = create(finance, textile, "Retire me", 250000).andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String itemId = support.read(body, "id");
+
+        mockMvc.perform(get("/price-list-items/{id}", itemId).header("Authorization", submitter))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.service").value("Retire me"));
+        mockMvc.perform(delete("/price-list-items/{id}", itemId).header("Authorization", submitter))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/price-list-items/{id}", itemId).header("Authorization", finance))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(delete("/price-list-items/{id}", itemId).header("Authorization", finance))
+                .andExpect(status().isNoContent());
+        mockMvc.perform(get("/price-list-items/{id}", itemId).header("Authorization", finance))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RETIRED"));
+        mockMvc.perform(get("/price-list-items/{id}", UUID.randomUUID()).header("Authorization", finance))
+                .andExpect(status().isNotFound());
     }
 
     private org.springframework.test.web.servlet.ResultActions create(String token, UUID department, String service, long price)

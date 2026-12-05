@@ -1677,6 +1677,37 @@ paths:
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /price-list-items/{id}:
+    get:
+      tags:
+      - Finance
+      operationId: getPriceListItem
+      x-required-roles: []
+      summary: One price [FN1]
+      description: 'Finance officers and administrators see every item. Department coordinators also see PROPOSED
+        items of their own departments. Everyone else sees ACTIVE items only; a hidden item returns 404.
+        '
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The price
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriceListItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
     put:
       tags:
       - Finance
@@ -1726,6 +1757,38 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Finance
+      operationId: retirePriceListItem
+      x-required-roles:
+      - FINANCE_OFFICER
+      - ADMINISTRATOR
+      summary: Retire a price [FN1]
+      description: 'A price that media requests or invoices may reference is never removed; this withdraws it by
+        setting its status to RETIRED. Retiring an already retired price is a no-op. Recorded in the audit log as
+        `price_list_item.retired`.
+        '
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Price retired
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /reports/submissions-by-stage:
     get:
       tags:
@@ -5125,6 +5188,85 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Training
+      operationId: updateTrainingSession
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: Change a training session
+      description: 'The department cannot move. A session that has ended cannot be edited (409). Capacity cannot drop
+        below the seats already held, and fees or the safety-course flag cannot change once participants are registered
+        (409). The facilitator''s availability and the facility are checked again, excluding this session itself.
+        Recorded in the audit log as `training.session.updated`.
+        '
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTrainingSessionRequest'
+      responses:
+        '200':
+          description: The updated session
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrainingSession'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Training
+      operationId: deleteTrainingSession
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: Delete a training session
+      description: 'A session that has never had a participant is removed. A session with participant rows, including
+        removed registrations, returns 409 so its attendance and payment history is never orphaned. Recorded in the
+        audit log as `training.session.deleted`.
+        '
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Session deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /operations/training/sessions/{id}/participants:
     post:
       tags:
@@ -5437,6 +5579,171 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+    delete:
+      tags:
+      - Training
+      operationId: deleteMentorshipFollowUp
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: Delete a mentorship follow-up
+      description: 'A COMPLETED follow-up is a final record and returns 409. Recorded in the audit log as
+        `training.follow_up.deleted`.
+        '
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Follow-up deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /operations/training/instructor-availability:
+    get:
+      tags:
+      - Training
+      operationId: listInstructorAvailability
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: List facilitator availability windows
+      description: Every weekly availability window, ordered for the training planner.
+      responses:
+        '200':
+          description: The availability windows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InstructorAvailability'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+      - Training
+      operationId: createInstructorAvailability
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: Add a facilitator availability window
+      description: 'A window that overlaps another window for the same facilitator on the same day is refused with 409.
+        `effectiveTo` must not be earlier than `effectiveFrom`. Recorded in the audit log as
+        `training.instructor_availability.created`.
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstructorAvailabilityRequest'
+      responses:
+        '201':
+          description: The new availability window
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstructorAvailability'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /operations/training/instructor-availability/{id}:
+    put:
+      tags:
+      - Training
+      operationId: updateInstructorAvailability
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: Change a facilitator availability window
+      description: 'Same rules as create, with this window excluded from the overlap check. Recorded in the audit log
+        as `training.instructor_availability.updated`.
+        '
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstructorAvailabilityRequest'
+      responses:
+        '200':
+          description: The updated availability window
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstructorAvailability'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Training
+      operationId: deleteInstructorAvailability
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: Delete a facilitator availability window
+      description: 'Recorded in the audit log as `training.instructor_availability.deleted`.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Availability window deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /notifications:
     get:
       tags:
@@ -5902,6 +6209,30 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Partners
+      operationId: deletePartner
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      summary: Delete a partner
+      description: 'Partners have no dependants, so the record is removed. Recorded in the audit log as `partner.deleted`
+        with a snapshot of the partner taken before deletion.
+        '
+      parameters:
+      - $ref: '#/components/parameters/PartnerId'
+      responses:
+        '204':
+          description: Partner deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /operations/partners/{id}/mou:
     put:
       tags:
@@ -6026,6 +6357,112 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /operations/equipment/{id}:
+    get:
+      tags:
+      - Equipment
+      operationId: getMultimediaEquipment
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - TEXTILE_DOMAIN_OWNER
+      - INNOVATION_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      - RECEPTIONIST
+      - FACT_FINDING_OFFICER
+      - REVIEWER
+      - SECTOR_OFFICER
+      - IP_LIAISON
+      - FINANCE_OFFICER
+      - OBSERVER
+      summary: One multimedia equipment item
+      description: Every role except SUBMITTER may read.
+      parameters:
+      - $ref: '#/components/parameters/EquipmentId'
+      responses:
+        '200':
+          description: The item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EquipmentItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Equipment
+      operationId: updateMultimediaEquipment
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - TEXTILE_DOMAIN_OWNER
+      - MULTIMEDIA_OFFICER
+      summary: Change a multimedia equipment item
+      description: 'Asset tags stay unique across all departments, ignoring case (409). The total cannot drop below the
+        units already on loan (409). Units on loan stay on loan, and faulty or under-maintenance items keep that state.
+        Recorded in the audit log as `equipment.updated`.
+        '
+      parameters:
+      - $ref: '#/components/parameters/EquipmentId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateEquipmentRequest'
+      responses:
+        '200':
+          description: The item after the change
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EquipmentItem'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Equipment
+      operationId: deleteMultimediaEquipment
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - TEXTILE_DOMAIN_OWNER
+      - MULTIMEDIA_OFFICER
+      summary: Delete a multimedia equipment item
+      description: 'An item with loan or fault history is never removed; it returns 409 so the register never loses the
+        trail of who had it or what was wrong with it. Recorded in the audit log as `equipment.deleted`.
+        '
+      parameters:
+      - $ref: '#/components/parameters/EquipmentId'
+      responses:
+        '204':
+          description: Item deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /operations/equipment/report-fault:
     post:
       tags:
@@ -9160,6 +9597,43 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /operations/media/requests/{id}:
+    delete:
+      tags:
+      - Media
+      operationId: cancelMediaRequest
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: Cancel a media request
+      description: 'A request is never physically removed: its status becomes CANCELLED and it leaves the board. A
+        delivered or completed request cannot be cancelled (409). A quoted request cannot be cancelled while its
+        invoice exists (409); settle or credit the invoice first. Cancelling an already cancelled request is a no-op.
+        Recorded in the audit log as `media_request.cancelled`. A department coordinator must belong to the Multimedia
+        department.
+        '
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The media request id
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Request cancelled
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /telecoms/requests:
     get:
       tags:
@@ -10673,6 +11147,124 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /media/contracts/{id}:
+    get:
+      tags:
+      - Media
+      operationId: getMediaContract
+      x-required-roles:
+      - ADMINISTRATOR
+      - INNOVATION_COORDINATOR
+      - DEPARTMENT_COORDINATOR
+      - SECTOR_OFFICER
+      - FINANCE_OFFICER
+      - MULTIMEDIA_OFFICER
+      summary: One media contract
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The contract id
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The contract
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaContract'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Media
+      operationId: updateMediaContract
+      x-required-roles:
+      - ADMINISTRATOR
+      - INNOVATION_COORDINATOR
+      - DEPARTMENT_COORDINATOR
+      - SECTOR_OFFICER
+      - MULTIMEDIA_OFFICER
+      summary: Change a media contract
+      description: 'Only a DRAFT contract with no invoices can be changed (409). Omitted optional fields keep their
+        current values. Unknown document ids return 404. Recorded in the audit log as `media_contract.updated`.
+        '
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The contract id
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMediaContractRequest'
+      responses:
+        '200':
+          description: The updated contract
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaContract'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      tags:
+      - Media
+      operationId: deleteMediaContract
+      x-required-roles:
+      - ADMINISTRATOR
+      - INNOVATION_COORDINATOR
+      - DEPARTMENT_COORDINATOR
+      - SECTOR_OFFICER
+      - MULTIMEDIA_OFFICER
+      summary: Delete a draft media contract
+      description: 'Only a DRAFT contract with no invoices can be removed (409). Recorded in the audit log as
+        `media_contract.deleted` with a snapshot of the contract taken before deletion.
+        '
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The contract id
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '204':
+          description: Contract deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /media/contracts/{id}/status:
     patch:
       tags:
@@ -12044,6 +12636,85 @@ components:
           type: string
           format: uuid
           description: Optional facility used by this session
+    UpdateTrainingSessionRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - title
+      - facilitator
+      - date
+      - capacity
+      - venue
+      description: 'The department cannot move: that would break its participants, invoices and department scoping.
+        Omitted optional fields keep their current values. A session that has ended cannot be edited. Capacity cannot
+        drop below the seats already held, and fees or the safety-course flag cannot change once participants have
+        registered. Recorded in the audit log as `training.session.updated`.
+        '
+      properties:
+        title:
+          type: string
+          maxLength: 200
+        facilitator:
+          type: string
+          maxLength: 200
+        date:
+          type: string
+          format: date-time
+          description: Start time with an offset, for example 2026-10-29T09:00:00+03:00
+        endsAt:
+          type: string
+          format: date-time
+          description: Defaults to two hours after `date`; must be later than `date`
+        capacity:
+          type: integer
+          minimum: 1
+        venue:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 2000
+        fee:
+          type: integer
+          minimum: 0
+          description: Whole UGX; cannot change once participants are registered
+        safetyCourse:
+          type: boolean
+          description: Cannot change once participants are registered
+        publish:
+          type: boolean
+          description: False moves the session to DRAFT
+        studentFee:
+          type: integer
+          minimum: 0
+          description: Whole UGX for student participants; cannot change once participants are registered
+        publicFee:
+          type: integer
+          minimum: 0
+          description: Whole UGX for public participants; cannot change once participants are registered
+        track:
+          type: string
+          enum:
+          - PHOTOGRAPHY
+          - VIDEOGRAPHY
+          - CAMERA_OPERATIONS
+          - PODCAST_PRODUCTION
+          - CONTENT_CREATION
+          - MARKETING_BRANDING
+          - MUSIC_PRODUCTION
+          - SOUND_MIXING
+          - BUSINESS_MENTORSHIP
+          - OTHER
+        modules:
+          type: string
+          maxLength: 2000
+        certificateTitle:
+          type: string
+          maxLength: 200
+        facilityId:
+          type: string
+          format: uuid
+          description: Optional facility used by this session
     RegisterTrainingParticipantRequest:
       type: object
       required:
@@ -12249,6 +12920,91 @@ components:
           minimum: 0
           maximum: 100
           description: Omit to keep the current progress
+    InstructorAvailability:
+      type: object
+      required:
+      - id
+      - facilitator
+      - dayOfWeek
+      - startsAt
+      - endsAt
+      - effectiveFrom
+      - effectiveTo
+      properties:
+        id:
+          type: string
+          format: uuid
+        facilitator:
+          type: string
+          maxLength: 200
+        dayOfWeek:
+          type: string
+          enum:
+          - MONDAY
+          - TUESDAY
+          - WEDNESDAY
+          - THURSDAY
+          - FRIDAY
+          - SATURDAY
+          - SUNDAY
+        startsAt:
+          type: string
+          example: '09:00:00'
+          description: Local time of day
+        endsAt:
+          type: string
+          example: '11:00:00'
+          description: Local time of day; must be later than `startsAt`
+        effectiveFrom:
+          type: string
+          format: date
+        effectiveTo:
+          type:
+          - string
+          - 'null'
+          format: date
+    InstructorAvailabilityRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - facilitator
+      - dayOfWeek
+      - startsAt
+      - endsAt
+      - effectiveFrom
+      description: A facilitator's weekly availability window. A window that overlaps another window for the
+        same facilitator on the same day is refused with 409.
+      properties:
+        facilitator:
+          type: string
+          maxLength: 200
+        dayOfWeek:
+          type: string
+          enum:
+          - MONDAY
+          - TUESDAY
+          - WEDNESDAY
+          - THURSDAY
+          - FRIDAY
+          - SATURDAY
+          - SUNDAY
+        startsAt:
+          type: string
+          example: '09:00:00'
+          description: Local time of day
+        endsAt:
+          type: string
+          example: '11:00:00'
+          description: Local time of day; must be later than `startsAt`
+        effectiveFrom:
+          type: string
+          format: date
+        effectiveTo:
+          type:
+          - string
+          - 'null'
+          format: date
+          description: Must not be earlier than `effectiveFrom`
     LoginRequest:
       type: object
       required:
@@ -17084,6 +17840,39 @@ components:
         note:
           type: string
           maxLength: 2000
+    UpdateEquipmentRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      - assetTag
+      - totalQuantity
+      description: 'Changes a register row. Quantities already out on loan stay out, so the total cannot drop below them.
+        Faulty or under-maintenance items stay in that state. Asset tags are unique across all departments, ignoring
+        case. Recorded in the audit log as `equipment.updated`.
+        '
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        category:
+          type: string
+          maxLength: 100
+        assetTag:
+          type: string
+          minLength: 1
+          maxLength: 64
+        totalQuantity:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        location:
+          type: string
+          maxLength: 255
+        note:
+          type: string
+          maxLength: 2000
     ReportEquipmentFaultRequest:
       type: object
       additionalProperties: false
@@ -20211,6 +21000,58 @@ components:
         generate_invoices:
           type: boolean
           description: Requires ADMINISTRATOR or FINANCE_OFFICER; only UGX and a customer email are allowed.
+    UpdateMediaContractRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - client
+      - event_name
+      - event_date
+      - agreed_price
+      description: 'Replaces the editable contract details. Only a DRAFT contract with no invoices can be changed.
+        Omitted optional fields keep their current values. Recorded in the audit log as `media_contract.updated`.
+        '
+      properties:
+        client:
+          type: string
+          minLength: 1
+          maxLength: 255
+        event_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        event_date:
+          type: string
+          format: date
+        venue:
+          type: string
+          maxLength: 255
+        agreed_price:
+          type: integer
+          format: int64
+          minimum: 1
+        currency:
+          type: string
+          pattern: ^[A-Za-z]{3}$
+          maxLength: 3
+          default: UGX
+        milestone_payment_dates:
+          type: array
+          items:
+            type: object
+            properties:
+              label:
+                type: string
+              amount:
+                type: integer
+                format: int64
+        signed_contract_doc_id:
+          type: string
+          format: uuid
+        assigned_staff:
+          type: array
+          items:
+            type: string
     MediaContractStatusRequest:
       type: object
       additionalProperties: false
