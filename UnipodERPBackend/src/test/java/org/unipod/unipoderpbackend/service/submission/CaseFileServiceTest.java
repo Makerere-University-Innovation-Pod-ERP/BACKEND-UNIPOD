@@ -6,9 +6,11 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -28,7 +30,9 @@ import org.unipod.unipoderpbackend.model.submission.MissingItemStatus;
 import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionCategory;
 import org.unipod.unipoderpbackend.model.submission.SubmissionDocument;
+import org.unipod.unipoderpbackend.model.submission.SubmissionForwardedEvent;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
+import org.unipod.unipoderpbackend.repository.sector.SectorMemberRepository;
 import org.unipod.unipoderpbackend.repository.submission.CaseStageHistoryRepository;
 import org.unipod.unipoderpbackend.repository.submission.MissingItemRepository;
 import org.unipod.unipoderpbackend.repository.submission.NotificationOutbox;
@@ -67,10 +71,13 @@ class CaseFileServiceTest {
     private final CaseCodeGenerator caseCodeGenerator = mock(CaseCodeGenerator.class);
     private final AuditTrail audit = mock(AuditTrail.class);
     private final RefinementRequestService refinementRequests = mock(RefinementRequestService.class);
+    private final SectorMemberRepository sectorMembers = mock(SectorMemberRepository.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final CaseFileService service = new CaseFileService(
             submissions, documents, history, missingItems, enrichment, factFindingGuard,
-            receptionChecklists, notificationOutbox, sectorsCatalog, caseCodeGenerator, audit, refinementRequests, clock
+            receptionChecklists, notificationOutbox, sectorsCatalog, caseCodeGenerator, audit,
+            refinementRequests, sectorMembers, events, clock
     );
     private Submission submission;
 
@@ -491,6 +498,11 @@ class CaseFileServiceTest {
         assertEquals("coordinator", submission.getForwardedBy());
         assertEquals(destinationId, result.outcome().destinationDepartmentId());
         assertEquals("Engineering", result.outcome().destinationDepartmentName());
+        var forwarded = forClass(SubmissionForwardedEvent.class);
+        verify(events).publishEvent(forwarded.capture());
+        assertEquals(destinationId, forwarded.getValue().sector().getId());
+        assertEquals(SubmissionStage.CONFIRMED_AS_PROJECT, forwarded.getValue().submission().getStage());
+        assertEquals("coordinator", forwarded.getValue().actor());
         verify(notificationOutbox).recordForwarded(any());
         verify(notificationOutbox).recordSubmitterNotification(
                 eq(CASE_ID),
@@ -525,6 +537,117 @@ class CaseFileServiceTest {
                 )
         );
         assertEquals("The requested lifecycle transition is not allowed.", exception.getMessage());
+    }
+
+    @Test
+    void departmentOfficerCanRespondForOwnConfirmedCase() {
+        Authentication officer = authentication("officer", "ROLE_SECTOR_OFFICER");
+        UUID sectorId = UUID.randomUUID();
+        ReflectionTestUtils.setField(submission, "stage", SubmissionStage.CONFIRMED_AS_PROJECT);
+        ReflectionTestUtils.setField(submission, "responsibleSectorId", sectorId);
+        when(submissions.findByIdForUpdate(CASE_ID)).thenReturn(Optional.of(submission));
+        when(sectorMembers.findSectorIdsBySubject("officer")).thenReturn(Set.of(sectorId));
+
+        var result = service.transition(
+                CASE_ID,
+                new CaseTransitionRequest(CaseStage.IN_PROGRESS, "Accepted", null, null, 4L),
+                officer
+        );
+
+        assertEquals(SubmissionStage.IN_PROGRESS, result.submission().stage());
+        verify(history).save(any());
+        verify(submissions).flush();
+    }
+
+    @Test
+    void departmentOfficerCannotRespondForAnotherDepartment() {
+        Authentication officer = authentication("officer", "ROLE_SECTOR_OFFICER");
+        ReflectionTestUtils.setField(submission, "stage", SubmissionStage.CONFIRMED_AS_PROJECT);
+        ReflectionTestUtils.setField(submission, "responsibleSectorId", UUID.randomUUID());
+        when(submissions.findByIdForUpdate(CASE_ID)).thenReturn(Optional.of(submission));
+        when(sectorMembers.findSectorIdsBySubject("officer")).thenReturn(Set.of(UUID.randomUUID()));
+
+        assertThrows(AccessDeniedException.class, () -> service.transition(
+                CASE_ID,
+                new CaseTransitionRequest(CaseStage.IN_PROGRESS, "Accepted", null, null, 4L),
+                officer
+        ));
+        assertEquals(SubmissionStage.CONFIRMED_AS_PROJECT, submission.getStage());
+    }
+
+    @Test
+    void departmentResponseCapabilityIsScopedToTheResponsibleSector() {
+        Authentication officer = authentication("officer", "ROLE_SECTOR_OFFICER");
+        UUID sectorId = UUID.randomUUID();
+        ReflectionTestUtils.setField(submission, "stage", SubmissionStage.CONFIRMED_AS_PROJECT);
+        ReflectionTestUtils.setField(submission, "responsibleSectorId", sectorId);
+        when(submissions.findVisibleById(CASE_ID, "SECTOR_OFFICER", "officer"))
+                .thenReturn(Optional.of(submission));
+        when(sectorMembers.findSectorIdsBySubject("officer")).thenReturn(Set.of(sectorId));
+
+        assertTrue(service.capabilities(CASE_ID, officer).canDepartmentRespond());
+    }
+
+    @Test
+    void departmentResponseCapabilityIsDisabledForOtherSectors() {
+        Authentication officer = authentication("officer", "ROLE_SECTOR_OFFICER");
+        ReflectionTestUtils.setField(submission, "stage", SubmissionStage.CONFIRMED_AS_PROJECT);
+        ReflectionTestUtils.setField(submission, "responsibleSectorId", UUID.randomUUID());
+        when(submissions.findVisibleById(CASE_ID, "SECTOR_OFFICER", "officer"))
+                .thenReturn(Optional.of(submission));
+        when(sectorMembers.findSectorIdsBySubject("officer")).thenReturn(Set.of(UUID.randomUUID()));
+
+        assertFalse(service.capabilities(CASE_ID, officer).canDepartmentRespond());
+    }
+
+    @Test
+    void multimediaOfficerCanRespondForOwnConfirmedMultimediaCase() {
+        Authentication officer = authentication("officer", "ROLE_MULTIMEDIA_OFFICER");
+        UUID sectorId = UUID.randomUUID();
+        ReflectionTestUtils.setField(submission, "stage", SubmissionStage.CONFIRMED_AS_PROJECT);
+        ReflectionTestUtils.setField(submission, "responsibleSectorId", sectorId);
+        ReflectionTestUtils.setField(submission, "department", "Multimedia");
+        when(submissions.findByIdForUpdate(CASE_ID)).thenReturn(Optional.of(submission));
+        when(sectorMembers.findSectorIdsBySubject("officer")).thenReturn(Set.of(sectorId));
+
+        var result = service.transition(
+                CASE_ID,
+                new CaseTransitionRequest(CaseStage.IN_PROGRESS, "Accepted", null, null, 4L),
+                officer
+        );
+
+        assertEquals(SubmissionStage.IN_PROGRESS, result.submission().stage());
+    }
+
+    @Test
+    void multimediaOfficerCannotRespondWithoutSectorMembership() {
+        Authentication officer = authentication("officer", "ROLE_MULTIMEDIA_OFFICER");
+        ReflectionTestUtils.setField(submission, "stage", SubmissionStage.CONFIRMED_AS_PROJECT);
+        ReflectionTestUtils.setField(submission, "responsibleSectorId", UUID.randomUUID());
+        ReflectionTestUtils.setField(submission, "department", "Multimedia");
+        when(submissions.findByIdForUpdate(CASE_ID)).thenReturn(Optional.of(submission));
+        when(sectorMembers.findSectorIdsBySubject("officer")).thenReturn(Set.of(UUID.randomUUID()));
+
+        assertThrows(AccessDeniedException.class, () -> service.transition(
+                CASE_ID,
+                new CaseTransitionRequest(CaseStage.IN_PROGRESS, "Accepted", null, null, 4L),
+                officer
+        ));
+        assertEquals(SubmissionStage.CONFIRMED_AS_PROJECT, submission.getStage());
+    }
+
+    @Test
+    void multimediaResponseCapabilityUsesSectorScopedVisibility() {
+        Authentication officer = authentication("officer", "ROLE_MULTIMEDIA_OFFICER");
+        UUID sectorId = UUID.randomUUID();
+        ReflectionTestUtils.setField(submission, "stage", SubmissionStage.CONFIRMED_AS_PROJECT);
+        ReflectionTestUtils.setField(submission, "responsibleSectorId", sectorId);
+        ReflectionTestUtils.setField(submission, "department", "Multimedia");
+        when(submissions.findVisibleById(CASE_ID, "MULTIMEDIA_OFFICER", "officer"))
+                .thenReturn(Optional.of(submission));
+        when(sectorMembers.findSectorIdsBySubject("officer")).thenReturn(Set.of(sectorId));
+
+        assertTrue(service.capabilities(CASE_ID, officer).canDepartmentRespond());
     }
 
     @Test

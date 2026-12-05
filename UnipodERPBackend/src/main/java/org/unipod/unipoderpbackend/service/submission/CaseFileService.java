@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.access.AccessDeniedException;
@@ -46,7 +47,9 @@ import org.unipod.unipoderpbackend.model.submission.OutcomeDecision;
 import org.unipod.unipoderpbackend.model.submission.OutcomeStatus;
 import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionDocument;
+import org.unipod.unipoderpbackend.model.submission.SubmissionForwardedEvent;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
+import org.unipod.unipoderpbackend.repository.sector.SectorMemberRepository;
 import org.unipod.unipoderpbackend.repository.submission.CaseStageHistoryRepository;
 import org.unipod.unipoderpbackend.repository.submission.MissingItemRepository;
 import org.unipod.unipoderpbackend.repository.submission.NotificationOutbox;
@@ -129,6 +132,8 @@ public class CaseFileService {
     private final CaseCodeGenerator caseCodeGenerator;
     private final AuditTrail auditTrail;
     private final RefinementRequestService refinementRequests;
+    private final SectorMemberRepository sectorMembers;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     public CaseFileService(
@@ -144,6 +149,8 @@ public class CaseFileService {
             CaseCodeGenerator caseCodeGenerator,
             AuditTrail auditTrail,
             RefinementRequestService refinementRequests,
+            SectorMemberRepository sectorMembers,
+            ApplicationEventPublisher events,
             Clock clock
     ) {
         this.submissions = submissions;
@@ -158,6 +165,8 @@ public class CaseFileService {
         this.caseCodeGenerator = caseCodeGenerator;
         this.auditTrail = auditTrail;
         this.refinementRequests = refinementRequests;
+        this.sectorMembers = sectorMembers;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -338,6 +347,7 @@ public class CaseFileService {
                         destination,
                         now
                 );
+                events.publishEvent(new SubmissionForwardedEvent(submission, destination, actor, now));
                 resultingStage = submission.getStage();
             }
             case NEEDS_MORE_IMPROVEMENT -> {
@@ -513,7 +523,7 @@ public class CaseFileService {
         boolean factFindingOfficer = isFactFindingOfficer(authentication);
         boolean reception = operator || receptionist || factFindingOfficer;
         boolean reviewer = hasRole(authentication, "REVIEWER");
-        boolean sectorOfficer = hasRole(authentication, "SECTOR_OFFICER");
+        boolean departmentResponder = isDepartmentResponder(submission, authentication);
         SubmissionStage stage = submission.getStage();
         boolean owner = isOwner(submission, authentication);
         List<CaseStage> allowed = allowedTransitionsFor(submission, authentication);
@@ -550,8 +560,8 @@ public class CaseFileService {
         boolean canAssignReviewers = operator
                 && (stage == SubmissionStage.READY_FOR_REVIEW || stage == SubmissionStage.IN_REVIEW);
         boolean canRecordDecision = saveOutcome.enabled();
-        boolean canDepartmentRespond = sectorOfficer
-                && (stage == SubmissionStage.FORWARDED || stage == SubmissionStage.IN_FACT_FINDING);
+        boolean canDepartmentRespond = departmentResponder
+                && stage == SubmissionStage.CONFIRMED_AS_PROJECT;
         Map<String, String> lockReasons = new LinkedHashMap<>();
         if (!canEditDraft) {
             lockReasons.put(
@@ -603,7 +613,7 @@ public class CaseFileService {
         if (!canDepartmentRespond) {
             lockReasons.put(
                     "canDepartmentRespond",
-                    sectorOfficer ? DEPARTMENT_RESPOND_STAGE_REASON : DEPARTMENT_RESPOND_ROLE_REASON
+                    departmentResponder ? DEPARTMENT_RESPOND_STAGE_REASON : DEPARTMENT_RESPOND_ROLE_REASON
             );
         }
         return new Capabilities(
@@ -689,7 +699,7 @@ public class CaseFileService {
         };
     }
 
-    private static List<CaseStage> allowedTransitionsFor(Submission submission, Authentication authentication) {
+    private List<CaseStage> allowedTransitionsFor(Submission submission, Authentication authentication) {
         SubmissionStage stage = submission.getStage();
         if (isOperator(authentication)) {
             return nextStages(stage);
@@ -699,12 +709,29 @@ public class CaseFileService {
                 && isMultimediaSubmission(submission)) {
             return List.of(CaseStage.COMPLETED);
         }
+        if (isDepartmentResponder(submission, authentication)
+                && stage == SubmissionStage.CONFIRMED_AS_PROJECT) {
+            return List.of(CaseStage.AWAITING_PAYMENT, CaseStage.IN_PROGRESS);
+        }
         if (isFactFindingOfficer(authentication) && isFactFindingStage(stage)) {
             return stage == SubmissionStage.FORWARDED
                     ? FACT_FINDING_START_STAGES
                     : FACT_FINDING_NEXT_STAGES;
         }
         return List.of();
+    }
+
+    private boolean isDepartmentResponder(Submission submission, Authentication authentication) {
+        UUID sectorId = submission.getResponsibleSectorId();
+        if (sectorId == null) {
+            return false;
+        }
+        boolean multimediaOfficer = hasRole(authentication, "MULTIMEDIA_OFFICER")
+                && isMultimediaSubmission(submission);
+        if (!multimediaOfficer && !hasRole(authentication, "SECTOR_OFFICER")) {
+            return false;
+        }
+        return sectorMembers.findSectorIdsBySubject(authentication.getName()).contains(sectorId);
     }
 
     private static boolean isMultimediaSubmission(Submission submission) {

@@ -13,7 +13,9 @@ public final class SubmissionVisibility {
         }
         boolean reviewer = has(authentication, "REVIEWER");
         boolean sectorOfficer = has(authentication, "SECTOR_OFFICER");
-        if (reviewer && sectorOfficer) {
+        boolean multimediaOfficer = has(authentication, "MULTIMEDIA_OFFICER");
+        boolean departmentReader = sectorOfficer || multimediaOfficer;
+        if (reviewer && departmentReader) {
             return "REVIEWER_OR_SECTOR_OFFICER";
         }
         if (reviewer) {
@@ -21,6 +23,9 @@ public final class SubmissionVisibility {
         }
         if (sectorOfficer) {
             return "SECTOR_OFFICER";
+        }
+        if (multimediaOfficer) {
+            return "MULTIMEDIA_OFFICER";
         }
         return "SUBMITTER";
     }
