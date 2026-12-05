@@ -40,6 +40,7 @@ import org.unipod.unipoderpbackend.service.sector.SectorService;
 import org.unipod.unipoderpbackend.util.CaseCodeGenerator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -126,6 +127,38 @@ class SubmissionRegistrationIntegrationTest {
                 InvalidSubmissionException.class,
                 () -> submissions.register(draft.id(), "receptionist-2")
         );
+    }
+
+    @Test
+    void registersStudentSubmissionWithoutSupervisor() {
+        SubmissionResponse draft = submissions.create(
+                new CreateSubmissionRequest(
+                        SubmissionCategory.STUDENT,
+                        "Irrigation monitor",
+                        "Build a soil moisture monitor",
+                        "Farmers lack soil moisture information",
+                        null,
+                        "2026001234",
+                        "Agricultural Engineering",
+                        null,
+                        RecommendationLetterStatus.SUBMITTED,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "2026-01"
+                ),
+                "receptionist-1"
+        );
+
+        SubmissionResponse registered = submissions.register(draft.id(), "receptionist-2");
+
+        assertEquals(SubmissionStage.SUBMITTED, registered.stage());
+        assertNull(registered.supervisor());
     }
 
     @Test
