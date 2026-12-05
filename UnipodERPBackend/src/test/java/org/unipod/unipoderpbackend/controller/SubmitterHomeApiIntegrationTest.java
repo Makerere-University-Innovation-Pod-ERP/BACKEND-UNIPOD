@@ -15,6 +15,7 @@ import org.unipod.unipoderpbackend.service.auth.AuthenticationService;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -158,6 +159,59 @@ class SubmitterHomeApiIntegrationTest {
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(get("/me/submissions"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void submitterCanDeleteOnlyTheirOwnDrafts() throws Exception {
+        String ownerEmail = "draft-delete-" + UUID.randomUUID() + "@example.test";
+        String otherEmail = "draft-delete-other-" + UUID.randomUUID() + "@example.test";
+        authentication.createUser(new CreateApiUserRequest(ownerEmail, PASSWORD, ApiUserRole.SUBMITTER));
+        authentication.createUser(new CreateApiUserRequest(otherEmail, PASSWORD, ApiUserRole.SUBMITTER));
+        String ownerToken = login(ownerEmail, PASSWORD);
+        String otherToken = login(otherEmail, PASSWORD);
+        String draftId = createSubmission(ownerToken, """
+                {
+                  "category": "general",
+                  "title": "Discardable draft",
+                  "purpose": "A draft to delete",
+                  "problemAddressed": "This draft should be removable by its owner"
+                }
+                """);
+
+        mockMvc.perform(delete("/me/submissions/{id}", draftId)
+                        .header("Authorization", "Bearer " + otherToken))
+                .andExpect(status().isNotFound());
+
+        mockMvc.perform(delete("/me/submissions/{id}", draftId)
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/me/submissions/{id}", draftId)
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isNotFound());
+
+        String submittedId = createSubmission(ownerToken, """
+                {
+                  "category": "general",
+                  "title": "Submitted brief",
+                  "purpose": "A brief that is already in the workflow",
+                  "problemAddressed": "Submitted records must be retained"
+                }
+                """);
+        mockMvc.perform(post("/submissions/{id}/submit", submittedId)
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stage").value("SUBMITTED"));
+
+        mockMvc.perform(delete("/me/submissions/{id}", submittedId)
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/me/submissions/{id}", submittedId)
+                        .header("Authorization", "Bearer " + ownerToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(delete("/me/submissions/{id}", submittedId))
                 .andExpect(status().isUnauthorized());
     }
 

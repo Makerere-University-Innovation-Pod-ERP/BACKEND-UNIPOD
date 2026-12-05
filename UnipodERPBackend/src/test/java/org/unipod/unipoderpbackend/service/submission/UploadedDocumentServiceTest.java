@@ -15,6 +15,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.unipod.unipoderpbackend.exception.storage.StorageObjectNotFoundException;
 import org.unipod.unipoderpbackend.exception.submission.InvalidSubmissionException;
 import org.unipod.unipoderpbackend.exception.submission.SubmissionNotFoundException;
@@ -117,6 +119,45 @@ class UploadedDocumentServiceTest {
 
         assertThrows(StorageObjectNotFoundException.class, () -> service.download(submissionId, documentId));
         verifyNoInteractions(storage);
+    }
+
+    @Test
+    void deletesUploadedObjectsOnlyAfterTheTransactionCommits() {
+        SubmissionDocument document = mock(SubmissionDocument.class);
+        when(document.getFileReference()).thenReturn("opaque-object");
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.deleteFilesAfterCommit(List.of(document));
+
+            verifyNoInteractions(storage);
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(synchronization -> synchronization.afterCompletion(
+                            TransactionSynchronization.STATUS_COMMITTED
+                    ));
+
+            verify(storage).delete("opaque-object");
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void doesNotDeleteUploadedObjectsWhenTheTransactionRollsBack() {
+        SubmissionDocument document = mock(SubmissionDocument.class);
+        when(document.getFileReference()).thenReturn("opaque-object");
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            service.deleteFilesAfterCommit(List.of(document));
+
+            TransactionSynchronizationManager.getSynchronizations()
+                    .forEach(synchronization -> synchronization.afterCompletion(
+                            TransactionSynchronization.STATUS_ROLLED_BACK
+                    ));
+
+            verifyNoInteractions(storage);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test
