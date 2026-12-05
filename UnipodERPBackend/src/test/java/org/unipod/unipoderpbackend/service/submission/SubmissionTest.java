@@ -5,6 +5,7 @@ import org.unipod.unipoderpbackend.exception.submission.SubmissionConflictExcept
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.unipod.unipoderpbackend.model.submission.DocumentStatus;
+import org.unipod.unipoderpbackend.model.submission.RecommendationLetterStatus;
 import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionCategory;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
@@ -15,6 +16,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class SubmissionTest {
@@ -38,6 +40,29 @@ class SubmissionTest {
                 InvalidSubmissionException.class,
                 () -> submission.register("STU-2026-000001", Instant.parse("2026-11-04T01:00:00Z"), "staff-2")
         );
+    }
+
+    @Test
+    void studentRegistrationDoesNotRequireSupervisor() {
+        Submission submission = new Submission(
+                UUID.randomUUID(),
+                SubmissionCategory.STUDENT,
+                "Prototype",
+                "Test a prototype",
+                "Limited access to equipment",
+                "staff-1",
+                "2026001234",
+                "Computer Science",
+                null,
+                RecommendationLetterStatus.SUBMITTED,
+                Instant.parse("2026-11-04T00:00:00Z")
+        );
+        ReflectionTestUtils.setField(submission, "acceptedRulesVersion", "2026-01");
+
+        submission.register("STU-2026-000001", Instant.parse("2026-11-04T01:00:00Z"), "staff-2");
+
+        assertEquals(SubmissionStage.SUBMITTED, submission.getStage());
+        assertNull(submission.getSupervisor());
     }
 
     @Test

@@ -2238,9 +2238,9 @@ paths:
 
         Fact-Finding Officer. Preserves the code assigned at creation.
 
-        Student number, programme, supervisor, and recommendation-letter status must be present for
+        Student number, programme, and recommendation-letter status must be present for
 
-        student submissions. A submission can be registered only once.
+        student submissions. The supervisor is optional. A submission can be registered only once.
 
         '
       security:
@@ -2282,7 +2282,7 @@ paths:
 
         submit only their own draft. Student briefs require student number,
 
-        programme, supervisor, and recommendation-letter status; service requests
+        programme, and recommendation-letter status (the supervisor is optional); service requests
 
         require `serviceRequested`, `expectedResult`, and `preferredAt`. The
 

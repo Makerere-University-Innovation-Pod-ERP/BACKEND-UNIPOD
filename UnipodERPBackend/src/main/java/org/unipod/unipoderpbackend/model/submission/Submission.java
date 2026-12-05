@@ -979,10 +979,10 @@ public class Submission {
 
     private void requireStudentDetails() {
         if (category == SubmissionCategory.STUDENT
-                && (isBlank(studentNumber) || isBlank(programme) || isBlank(supervisor)
+                && (isBlank(studentNumber) || isBlank(programme)
                 || recommendationLetterStatus == null)) {
             throw new InvalidSubmissionException(
-                    "Student submissions require student number, programme, supervisor, and recommendation-letter status."
+                    "Student submissions require student number, programme, and recommendation-letter status."
             );
         }
     }
