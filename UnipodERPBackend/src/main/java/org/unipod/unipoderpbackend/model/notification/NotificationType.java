@@ -1,9 +1,12 @@
 package org.unipod.unipoderpbackend.model.notification;
 
 public enum NotificationType {
+    BRIEF_DRAFTED,
     BRIEF_SUBMITTED,
     DOCUMENT_REQUESTED,
     BRIEF_FORWARDED,
+    BRIEF_UNDER_REVIEW,
+    BRIEF_DECIDED,
     REVIEWER_ASSIGNED,
     REVIEW_SUBMITTED,
     IMPROVEMENT_REQUESTED,

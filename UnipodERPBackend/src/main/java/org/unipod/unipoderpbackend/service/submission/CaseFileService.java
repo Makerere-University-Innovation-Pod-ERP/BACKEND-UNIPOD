@@ -134,6 +134,7 @@ public class CaseFileService {
     private final RefinementRequestService refinementRequests;
     private final SectorMemberRepository sectorMembers;
     private final ApplicationEventPublisher events;
+    private final SubmitterProgressNotificationService progressNotifications;
     private final Clock clock;
 
     public CaseFileService(
@@ -151,6 +152,7 @@ public class CaseFileService {
             RefinementRequestService refinementRequests,
             SectorMemberRepository sectorMembers,
             ApplicationEventPublisher events,
+            SubmitterProgressNotificationService progressNotifications,
             Clock clock
     ) {
         this.submissions = submissions;
@@ -167,6 +169,7 @@ public class CaseFileService {
         this.refinementRequests = refinementRequests;
         this.sectorMembers = sectorMembers;
         this.events = events;
+        this.progressNotifications = progressNotifications;
         this.clock = clock;
     }
 
@@ -224,6 +227,7 @@ public class CaseFileService {
             throw new SubmissionConflictException(FACT_FINDING_REQUIRED);
         }
         submission.transitionTo(nextStage, now);
+        progressNotifications.stageEntered(submission, previousStage, nextStage);
         if (nextStage == SubmissionStage.IMPROVEMENT_REQUESTED) {
             refinementRequests.ask(
                     submission,
@@ -380,6 +384,7 @@ public class CaseFileService {
                     now
             ));
         }
+        progressNotifications.stageEntered(submission, previousStage, resultingStage);
         if (decision == OutcomeDecision.CONFIRMED_AS_PROJECT) {
             notificationOutbox.recordForwarded(new NotificationOutbox.ForwardedNotification(
                     submission.getId(),

@@ -66,6 +66,7 @@ class SubmissionServiceReplyTest {
             refinements,
             uploadedDocuments,
             auditTrail,
+            mock(SubmitterProgressNotificationService.class),
             "reception@example.test",
             Clock.fixed(NOW, ZoneOffset.UTC),
             mock(ApplicationEventPublisher.class)

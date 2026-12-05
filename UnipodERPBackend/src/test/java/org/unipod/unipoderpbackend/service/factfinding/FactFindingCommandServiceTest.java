@@ -23,6 +23,7 @@ import org.unipod.unipoderpbackend.repository.factfinding.FactFindingRepository;
 import org.unipod.unipoderpbackend.repository.submission.CaseStageHistoryRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
+import org.unipod.unipoderpbackend.service.submission.SubmitterProgressNotificationService;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -40,11 +41,14 @@ class FactFindingCommandServiceTest {
     private final FactFindingRepository checks = mock(FactFindingRepository.class);
     private final CaseStageHistoryRepository history = mock(CaseStageHistoryRepository.class);
     private final AuditTrail audit = mock(AuditTrail.class);
+    private final SubmitterProgressNotificationService progressNotifications =
+            mock(SubmitterProgressNotificationService.class);
     private final FactFindingCommandService service = new FactFindingCommandService(
             submissions,
             checks,
             history,
             audit,
+            progressNotifications,
             Clock.fixed(Instant.parse("2026-11-11T10:00:00Z"), ZoneOffset.UTC)
     );
 
