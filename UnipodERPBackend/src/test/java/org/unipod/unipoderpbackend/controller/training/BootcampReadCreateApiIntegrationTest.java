@@ -245,6 +245,16 @@ class BootcampReadCreateApiIntegrationTest {
     }
 
     @Test
+    void aTelecomsDomainOwnerMayCreateABootcamp() throws Exception {
+        JsonNode created = ZodShape.parse(mockMvc.perform(create(validBody(), as("TELECOMS_DOMAIN_OWNER")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+
+        assertEquals(telecoms, jdbcTemplate.queryForObject(
+                "SELECT department_id FROM training_sessions WHERE id = ?", UUID.class,
+                UUID.fromString(created.get("id").asString())));
+    }
+
+    @Test
     void everyOtherRoleIsRefusedAndAnAnonymousCallerIsNotSignedIn() throws Exception {
         for (String role : BootcampTestData.NON_MANAGE_ROLES) {
             mockMvc.perform(create(validBody(), as(role))).andExpect(status().isForbidden());

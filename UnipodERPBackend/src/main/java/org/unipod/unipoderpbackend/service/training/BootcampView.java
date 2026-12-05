@@ -60,6 +60,9 @@ public class BootcampView {
             TrainingSession session, List<TrainingParticipant> enrolled, Map<String, PaymentStatus> invoiced) {
         var starts = session.getStartsAt().atZone(clock.getZone());
         var ends = session.getEndsAt().atZone(clock.getZone());
+        int displayedFee = session.getFee() > 0
+                ? session.getFee()
+                : Math.max(session.getStudentFee(), session.getPublicFee());
         return new BootcampResponse(
                 session.getId().toString(),
                 session.getTitle(),
@@ -68,7 +71,7 @@ public class BootcampView {
                 starts.format(TIME),
                 ends.format(TIME),
                 session.getCapacity(),
-                session.getFee(),
+                displayedFee,
                 enrolled.stream().map(participant -> participant(session, participant, invoiced)).toList(),
                 enrolled.stream()
                         .flatMap(participant -> BootcampAttendance.shown(participant.getAttendance())
@@ -96,7 +99,7 @@ public class BootcampView {
         if (linked != null) {
             return linked;
         }
-        return session.getFee() > 0 && participant.getStatus() == RegistrationStatus.CONFIRMED
+        return participant.getFee() > 0 && participant.getStatus() == RegistrationStatus.CONFIRMED
                 ? PaymentStatus.CONFIRMED : PaymentStatus.NOT_REQUESTED;
     }
 }

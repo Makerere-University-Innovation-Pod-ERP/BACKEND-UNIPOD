@@ -14,7 +14,9 @@ import org.unipod.unipoderpbackend.exception.booking.BookingConflictException;
 import org.unipod.unipoderpbackend.exception.booking.FacilityNotFoundException;
 import org.unipod.unipoderpbackend.model.booking.Facility;
 import org.unipod.unipoderpbackend.model.booking.FacilityStatus;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.repository.booking.FacilityRepository;
+import org.unipod.unipoderpbackend.repository.operations.DepartmentLookup;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
 
 @Service
@@ -22,11 +24,13 @@ public class FacilityService {
     private final FacilityRepository facilities;
     private final AuditTrail auditTrail;
     private final Clock clock;
+    private final DepartmentLookup departments;
 
-    public FacilityService(FacilityRepository facilities, AuditTrail auditTrail, Clock clock) {
+    public FacilityService(FacilityRepository facilities, AuditTrail auditTrail, Clock clock, DepartmentLookup departments) {
         this.facilities = facilities;
         this.auditTrail = auditTrail;
         this.clock = clock;
+        this.departments = departments;
     }
 
     @Transactional(readOnly = true)
@@ -35,6 +39,28 @@ public class FacilityService {
                 .stream()
                 .map(FacilityResponse::from)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<FacilityResponse> listForDepartment(String department) {
+        return facilities.findAllByDepartmentIgnoreCaseOrderByNameAsc(department).stream()
+                .map(FacilityResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<FacilityResponse> listByIds(List<UUID> ids) {
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return facilities.findAllByIdInOrderByNameAsc(ids).stream()
+                .map(FacilityResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<FacilityResponse> listByDepartment(DepartmentCode department) {
+        return listByIds(departments.facilityIds(department));
     }
 
     @Transactional

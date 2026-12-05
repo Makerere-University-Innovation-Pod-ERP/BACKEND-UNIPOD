@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.context.ApplicationEventPublisher;
 import org.unipod.unipoderpbackend.dto.submission.CreateDocumentRequest;
 import org.unipod.unipoderpbackend.dto.submission.ReplySubmissionRequest;
 import org.unipod.unipoderpbackend.model.improvement.RefinementRequest;
@@ -60,7 +61,8 @@ class SubmissionServiceReplyTest {
             refinements,
             mock(AuditTrail.class),
             "reception@example.test",
-            Clock.fixed(NOW, ZoneOffset.UTC)
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            mock(ApplicationEventPublisher.class)
     );
 
     @Test

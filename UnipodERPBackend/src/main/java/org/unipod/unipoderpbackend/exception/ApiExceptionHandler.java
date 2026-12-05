@@ -7,6 +7,7 @@ import jakarta.validation.Path;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
@@ -46,6 +47,7 @@ import org.unipod.unipoderpbackend.exception.operations.OperationsNotFoundExcept
 import org.unipod.unipoderpbackend.exception.finance.InvoiceNotFoundException;
 import org.unipod.unipoderpbackend.exception.finance.ReceiptNotFoundException;
 import org.unipod.unipoderpbackend.exception.notification.NotificationNotFoundException;
+import org.unipod.unipoderpbackend.exception.rules.InvalidRuleException;
 import org.unipod.unipoderpbackend.exception.sector.SectorConflictException;
 import org.unipod.unipoderpbackend.exception.sector.SectorNotFoundException;
 import org.unipod.unipoderpbackend.exception.storage.StorageObjectNotFoundException;
@@ -172,6 +174,11 @@ public class ApiExceptionHandler {
         return problem(HttpStatus.UNPROCESSABLE_CONTENT, "Invalid request", exception.getMessage(), "INVALID_REQUEST");
     }
 
+    @ExceptionHandler(InvalidRuleException.class)
+    ResponseEntity<ProblemDetail> handleInvalidRule(InvalidRuleException exception) {
+        return validationProblem(exception.getErrors());
+    }
+
     @ExceptionHandler(OperationsConflictException.class)
     ResponseEntity<ProblemDetail> handleOperationsConflict(OperationsConflictException exception) {
         String code = exception.getCode() == null ? "CONFLICT" : exception.getCode();
@@ -269,11 +276,17 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     ResponseEntity<ProblemDetail> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException exception) {
-        return problem(
-                HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-                "Unsupported media type",
-                "The request Content-Type is not supported. Use application/json."
-        );
+        String detail = "The request Content-Type is not supported.";
+        List<MediaType> supported = exception.getSupportedMediaTypes();
+        if (supported != null && !supported.isEmpty()) {
+            String expected = supported.stream()
+                    .map(MediaType::toString)
+                    .distinct()
+                    .limit(3)
+                    .collect(Collectors.joining(", "));
+            detail += " Use " + expected + ".";
+        }
+        return problem(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Unsupported media type", detail);
     }
 
     @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)

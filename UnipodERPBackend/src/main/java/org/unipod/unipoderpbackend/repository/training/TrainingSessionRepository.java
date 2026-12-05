@@ -4,6 +4,7 @@ import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.time.Instant;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -27,4 +28,26 @@ public interface TrainingSessionRepository extends JpaRepository<TrainingSession
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select s from TrainingSession s where s.id = :id")
     Optional<TrainingSession> findByIdForUpdate(@Param("id") UUID id);
+
+    @Query("""
+            select (count(s) > 0) from TrainingSession s
+            where s.facilityId = :facilityId
+              and s.startsAt < :endsAt
+              and s.endsAt > :startsAt
+            """)
+    boolean existsFacilityConflict(
+            @Param("facilityId") UUID facilityId,
+            @Param("startsAt") Instant startsAt,
+            @Param("endsAt") Instant endsAt);
+
+    @Query("""
+            select (count(s) > 0) from TrainingSession s
+            where lower(s.facilitator) = lower(trim(:facilitator))
+              and s.startsAt < :endsAt
+              and s.endsAt > :startsAt
+            """)
+    boolean existsInstructorConflict(
+            @Param("facilitator") String facilitator,
+            @Param("startsAt") Instant startsAt,
+            @Param("endsAt") Instant endsAt);
 }

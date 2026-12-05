@@ -200,6 +200,8 @@ class BootcampAttendanceApiIntegrationTest {
         String body = roster(martha, "PRESENT", brian, "PRESENT");
 
         mockMvc.perform(save(body, user(ours).roles("DEPARTMENT_COORDINATOR"))).andExpect(status().isOk());
+        mockMvc.perform(save(body, user("telecoms-owner@test.local").roles("TELECOMS_DOMAIN_OWNER")))
+                .andExpect(status().isOk());
         mockMvc.perform(save(body, user(theirs).roles("DEPARTMENT_COORDINATOR"))).andExpect(status().isForbidden());
         for (String role : BootcampTestData.NON_MANAGE_ROLES) {
             mockMvc.perform(save(body, as(role))).andExpect(status().isForbidden());

@@ -42,8 +42,8 @@ class PriceListApiIntegrationTest {
     @BeforeEach
     void setUp() throws Exception {
         support = new FinanceTestSupport(mockMvc, objectMapper, authentication, sectors, members);
-        textile = support.department("PL Textile");
-        multimedia = support.department("PL Multimedia");
+        textile = support.department("Textile");
+        multimedia = support.department("Multimedia");
         finance = support.user("pl-finance@example.test", ApiUserRole.FINANCE_OFFICER);
         textileHead = support.user("pl-head@example.test", ApiUserRole.DEPARTMENT_COORDINATOR, textile);
         submitter = support.user("pl-submitter@example.test", ApiUserRole.SUBMITTER);
@@ -105,8 +105,18 @@ class PriceListApiIntegrationTest {
     }
 
     @Test
-    void priceMustBePositive() throws Exception {
+    void zeroPriceIsAcceptedOnlyForMultimediaDepartments() throws Exception {
+        create(finance, multimedia, "Free studio session", 0)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.priceUgx").value(0));
+
         create(finance, textile, "Nothing", 0)
+                .andExpect(status().isUnprocessableContent());
+    }
+
+    @Test
+    void negativePriceIsRejected() throws Exception {
+        create(finance, textile, "Bad price", -1)
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.errors[0].field").value("priceUgx"));
     }

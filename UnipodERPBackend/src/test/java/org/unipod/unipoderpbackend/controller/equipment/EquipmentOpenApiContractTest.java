@@ -27,6 +27,7 @@ import org.unipod.unipoderpbackend.dto.equipment.ApproveLoanRequest;
 import org.unipod.unipoderpbackend.dto.equipment.CreateEquipmentRequest;
 import org.unipod.unipoderpbackend.dto.equipment.CreateMachineRequest;
 import org.unipod.unipoderpbackend.dto.equipment.DeclineLoanRequest;
+import org.unipod.unipoderpbackend.dto.equipment.EquipmentFaultResponse;
 import org.unipod.unipoderpbackend.dto.equipment.EquipmentResponse;
 import org.unipod.unipoderpbackend.dto.equipment.LoanResponse;
 import org.unipod.unipoderpbackend.dto.equipment.MachineFaultReportResponse;
@@ -38,7 +39,11 @@ import org.unipod.unipoderpbackend.dto.equipment.ReportMachineRequest;
 import org.unipod.unipoderpbackend.dto.equipment.RequestLoanRequest;
 import org.unipod.unipoderpbackend.dto.equipment.ReturnLoanRequest;
 import org.unipod.unipoderpbackend.dto.equipment.TelecomsEquipmentResponse;
+import org.unipod.unipoderpbackend.dto.equipment.UpdateEquipmentRepairRequest;
+import org.unipod.unipoderpbackend.dto.stock.CncStockMovementResponse;
+import org.unipod.unipoderpbackend.dto.stock.CncStockResponse;
 import org.unipod.unipoderpbackend.dto.stock.CreateStockItemRequest;
+import org.unipod.unipoderpbackend.dto.stock.RecordCncMovementRequest;
 import org.unipod.unipoderpbackend.dto.stock.RecordTelecomsMovementRequest;
 import org.unipod.unipoderpbackend.dto.stock.RecordTextileMovementRequest;
 import org.unipod.unipoderpbackend.dto.stock.StockItemResponse;
@@ -48,6 +53,7 @@ import org.unipod.unipoderpbackend.dto.stock.TextileStockResponse;
 import org.unipod.unipoderpbackend.dto.stock.UpdateMinimumRequest;
 import org.unipod.unipoderpbackend.model.equipment.EquipmentState;
 import org.unipod.unipoderpbackend.model.equipment.FaultKind;
+import org.unipod.unipoderpbackend.model.equipment.FaultRepairStatus;
 import org.unipod.unipoderpbackend.model.equipment.LoanStatus;
 import org.unipod.unipoderpbackend.model.equipment.MachineState;
 import org.unipod.unipoderpbackend.model.stock.StockMovementType;
@@ -55,11 +61,15 @@ import org.yaml.snakeyaml.Yaml;
 
 /** Keeps the documented equipment, machine and stock contract (openapi.yaml at the repository root) equal to the code. */
 class EquipmentOpenApiContractTest {
-    private static final Set<String> READ = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "INNOVATION_COORDINATOR",
-            "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER");
-    private static final Set<String> REPORT = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "INNOVATION_COORDINATOR",
-            "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER");
-    private static final Set<String> MANAGE = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR");
+    private static final Set<String> READ = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "TEXTILE_DOMAIN_OWNER",
+            "INNOVATION_COORDINATOR", "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON",
+            "FINANCE_OFFICER", "OBSERVER");
+    private static final Set<String> REPORT = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "TEXTILE_DOMAIN_OWNER",
+            "INNOVATION_COORDINATOR", "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON",
+            "FINANCE_OFFICER");
+    private static final Set<String> MANAGE = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "TEXTILE_DOMAIN_OWNER");
+    private static final Set<String> TELECOMS_STOCK_READ = withExtraRole(READ, "TELECOMS_DOMAIN_OWNER");
+    private static final Set<String> TELECOMS_STOCK_MANAGE = withExtraRole(MANAGE, "TELECOMS_DOMAIN_OWNER");
     private static final Set<String> READ_ERRORS = Set.of("200", "401", "403");
     private static final Set<String> MUTATION_ERRORS = Set.of("400", "401", "403", "404", "422");
 
@@ -82,6 +92,10 @@ class EquipmentOpenApiContractTest {
                 Set.of("201", "400", "401", "403", "409", "422"));
         assertOperation("/operations/equipment/report-fault", "post", "Equipment", "reportMultimediaEquipmentFault", REPORT,
                 withOk("200", MUTATION_ERRORS));
+        assertOperation("/operations/equipment/{id}/faults", "get", "Equipment", "listMultimediaEquipmentFaults", READ,
+                Set.of("200", "400", "401", "403", "404"));
+        assertOperation("/operations/equipment/faults/{faultId}", "patch", "Equipment", "updateMultimediaEquipmentRepair", MANAGE,
+                Set.of("200", "400", "401", "403", "404", "409", "422"));
         assertOperation("/operations/equipment/{id}/mark-working", "post", "Equipment", "markMultimediaEquipmentWorking",
                 MANAGE, Set.of("200", "400", "401", "403", "404", "409", "422"));
         assertOperation("/telecoms/equipment/{id}/mark-working", "post", "Equipment", "markTelecomsEquipmentWorking",
@@ -105,17 +119,19 @@ class EquipmentOpenApiContractTest {
                 withOk("201", MUTATION_ERRORS));
         assertOperation("/textile/machines/{id}/mark-working", "post", "Machines", "markTextileMachineWorking", MANAGE,
                 Set.of("200", "400", "401", "403", "404", "409", "422"));
-        for (String department : List.of("telecoms", "textile")) {
-            String name = department.equals("telecoms") ? "Telecoms" : "Textile";
-            String itemPath = department.equals("telecoms") ? "/telecoms/stock/{id}/minimum" : "/textile/stock/{id}";
-            assertOperation("/" + department + "/stock", "get", "Stock", "list" + name + "Stock", READ, READ_ERRORS);
-            assertOperation("/" + department + "/stock", "post", "Stock", "register" + name + "StockItem", MANAGE,
+        for (String department : List.of("cnc", "telecoms", "textile")) {
+            String name = department.equals("cnc") ? "Cnc" : department.equals("telecoms") ? "Telecoms" : "Textile";
+            String itemPath = department.equals("telecoms") ? "/telecoms/stock/{id}/minimum" : "/" + department + "/stock/{id}";
+            Set<String> stockReadRoles = department.equals("telecoms") ? TELECOMS_STOCK_READ : READ;
+            Set<String> stockManageRoles = department.equals("telecoms") ? TELECOMS_STOCK_MANAGE : MANAGE;
+            assertOperation("/" + department + "/stock", "get", "Stock", "list" + name + "Stock", stockReadRoles, READ_ERRORS);
+            assertOperation("/" + department + "/stock", "post", "Stock", "register" + name + "StockItem", stockManageRoles,
                     Set.of("201", "400", "401", "403", "409", "422"));
-            assertOperation("/" + department + "/stock/movements", "get", "Stock", "list" + name + "StockMovements", READ,
-                    READ_ERRORS);
+            assertOperation("/" + department + "/stock/movements", "get", "Stock", "list" + name + "StockMovements",
+                    stockReadRoles, READ_ERRORS);
             assertOperation("/" + department + "/stock/movements", "post", "Stock", "record" + name + "StockMovement",
-                    MANAGE, withOk("201", MUTATION_ERRORS));
-            assertOperation(itemPath, "patch", "Stock", "update" + name + "StockMinimum", MANAGE,
+                    stockManageRoles, withOk("201", MUTATION_ERRORS));
+            assertOperation(itemPath, "patch", "Stock", "update" + name + "StockMinimum", stockManageRoles,
                     withOk("200", MUTATION_ERRORS));
         }
     }
@@ -138,6 +154,7 @@ class EquipmentOpenApiContractTest {
         assertEquals(names(EquipmentState.values()), enumValues("EquipmentState"));
         assertEquals(names(MachineState.values()), enumValues("MachineState"));
         assertEquals(names(FaultKind.values()), enumValues("FaultKind"));
+        assertEquals(names(FaultRepairStatus.values()), enumValues("FaultRepairStatus"));
         assertEquals(names(StockMovementType.values()), enumValues("StockMovementType"));
         // APPROVED is deliberately not a status the API sends (D-043).
         assertEquals(names(LoanStatus.values()), enumValues("LoanStatus"));
@@ -147,6 +164,7 @@ class EquipmentOpenApiContractTest {
     void requestSchemasListExactlyTheFieldsTheRequestsAccept() {
         assertEquals(components(CreateEquipmentRequest.class), schemaProperties("CreateEquipmentRequest"));
         assertEquals(components(ReportEquipmentFaultRequest.class), schemaProperties("ReportEquipmentFaultRequest"));
+        assertEquals(components(UpdateEquipmentRepairRequest.class), schemaProperties("UpdateEquipmentRepairRequest"));
         assertEquals(components(RequestLoanRequest.class), schemaProperties("RequestLoanRequest"));
         assertEquals(components(ApproveLoanRequest.class), schemaProperties("ApproveLoanRequest"));
         assertEquals(components(DeclineLoanRequest.class), schemaProperties("DeclineLoanRequest"));
@@ -156,6 +174,7 @@ class EquipmentOpenApiContractTest {
         assertEquals(components(MarkMachineWorkingRequest.class), schemaProperties("MarkMachineWorkingRequest"));
         assertEquals(components(MarkEquipmentWorkingRequest.class), schemaProperties("MarkEquipmentWorkingRequest"));
         assertEquals(components(CreateStockItemRequest.class), schemaProperties("CreateStockItemRequest"));
+        assertEquals(components(RecordCncMovementRequest.class), schemaProperties("RecordCncStockMovementRequest"));
         assertEquals(components(RecordTelecomsMovementRequest.class), schemaProperties("RecordTelecomsStockMovementRequest"));
         assertEquals(components(RecordTextileMovementRequest.class), schemaProperties("RecordTextileStockMovementRequest"));
         assertEquals(components(UpdateMinimumRequest.class), schemaProperties("UpdateStockMinimumRequest"));
@@ -167,6 +186,7 @@ class EquipmentOpenApiContractTest {
         Map<String, Class<? extends Record>> requests = new java.util.LinkedHashMap<>();
         requests.put("CreateEquipmentRequest", CreateEquipmentRequest.class);
         requests.put("ReportEquipmentFaultRequest", ReportEquipmentFaultRequest.class);
+        requests.put("UpdateEquipmentRepairRequest", UpdateEquipmentRepairRequest.class);
         requests.put("RequestLoanRequest", RequestLoanRequest.class);
         requests.put("ApproveLoanRequest", ApproveLoanRequest.class);
         requests.put("DeclineLoanRequest", DeclineLoanRequest.class);
@@ -176,6 +196,7 @@ class EquipmentOpenApiContractTest {
         requests.put("MarkMachineWorkingRequest", MarkMachineWorkingRequest.class);
         requests.put("MarkEquipmentWorkingRequest", MarkEquipmentWorkingRequest.class);
         requests.put("CreateStockItemRequest", CreateStockItemRequest.class);
+        requests.put("RecordCncStockMovementRequest", RecordCncMovementRequest.class);
         requests.put("RecordTelecomsStockMovementRequest", RecordTelecomsMovementRequest.class);
         requests.put("RecordTextileStockMovementRequest", RecordTextileMovementRequest.class);
         requests.put("UpdateStockMinimumRequest", UpdateMinimumRequest.class);
@@ -216,6 +237,7 @@ class EquipmentOpenApiContractTest {
     @Test
     void responseSchemasListExactlyTheFieldsTheApiReturns() {
         assertEquals(components(EquipmentResponse.class), schemaProperties("EquipmentItem"));
+        assertEquals(components(EquipmentFaultResponse.class), schemaProperties("EquipmentFault"));
         assertEquals(components(TelecomsEquipmentResponse.class), schemaProperties("TelecomsEquipmentItem"));
         assertEquals(components(LoanResponse.class), schemaProperties("EquipmentLoan"));
         assertEquals(components(LoanResponse.ManagerApproval.class), schemaProperties("LoanManagerApproval"));
@@ -223,6 +245,8 @@ class EquipmentOpenApiContractTest {
         assertEquals(components(MachineFaultReportResponse.class), schemaProperties("MachineFaultReportResult"));
         assertEquals(components(MachineFaultReportResponse.Report.class), reportProperties());
         assertEquals(components(StockItemResponse.class), schemaProperties("StockItem"));
+        assertEquals(components(CncStockMovementResponse.class), schemaProperties("CncStockMovement"));
+        assertEquals(components(CncStockResponse.class), schemaProperties("CncStockList"));
         assertEquals(components(TelecomsStockMovementResponse.class), schemaProperties("TelecomsStockMovement"));
         assertEquals(components(TextileStockMovementResponse.class), schemaProperties("TextileStockMovement"));
         assertEquals(components(TextileStockResponse.class), schemaProperties("TextileStockList"));
@@ -230,9 +254,9 @@ class EquipmentOpenApiContractTest {
 
     @Test
     void requiredFieldsOfEveryResponseSchemaAreAllOfItsFields() {
-        for (String name : List.of("EquipmentItem", "TelecomsEquipmentItem", "EquipmentLoan", "LoanManagerApproval",
-                "Machine", "MachineFaultReportResult", "StockItem", "TelecomsStockMovement", "TextileStockMovement",
-                "TextileStockList")) {
+        for (String name : List.of("EquipmentItem", "EquipmentFault", "TelecomsEquipmentItem", "EquipmentLoan", "LoanManagerApproval",
+                "Machine", "MachineFaultReportResult", "StockItem", "CncStockMovement", "CncStockList",
+                "TelecomsStockMovement", "TextileStockMovement", "TextileStockList")) {
             assertEquals(schemaProperties(name), schemaRequired(name), name);
         }
     }
@@ -242,6 +266,12 @@ class EquipmentOpenApiContractTest {
         Map<String, Object> result = schema("MachineFaultReportResult");
         Map<String, Object> report = (Map<String, Object>) ((Map<String, Object>) result.get("properties")).get("report");
         return new TreeSet<>(((Map<String, Object>) report.get("properties")).keySet());
+    }
+
+    private static Set<String> withExtraRole(Set<String> roles, String extraRole) {
+        Set<String> all = new TreeSet<>(roles);
+        all.add(extraRole);
+        return all;
     }
 
     private static Set<String> withOk(String ok, Set<String> errors) {

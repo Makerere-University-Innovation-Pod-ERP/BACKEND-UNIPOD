@@ -21,7 +21,7 @@ import org.unipod.unipoderpbackend.service.media.MediaBoardService;
 @RequestMapping("/operations/media/requests")
 @Validated
 public class MediaBoardEditController {
-    private static final String MANAGE_ROLES = "hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR')";
+    private static final String MANAGE_ROLES = "hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR', 'MULTIMEDIA_OFFICER')";
 
     private final MediaBoardService board;
     private final CurrentActor currentActor;

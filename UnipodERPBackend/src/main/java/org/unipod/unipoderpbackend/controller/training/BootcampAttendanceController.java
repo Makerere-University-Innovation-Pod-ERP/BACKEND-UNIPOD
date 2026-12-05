@@ -29,7 +29,7 @@ public class BootcampAttendanceController {
     }
 
     @PostMapping("/{id}/attendance")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR', 'TELECOMS_DOMAIN_OWNER')")
     public BootcampResponse save(
             @PathVariable UUID id, @Valid @RequestBody SaveBootcampAttendanceRequest request,
             Authentication authentication) {

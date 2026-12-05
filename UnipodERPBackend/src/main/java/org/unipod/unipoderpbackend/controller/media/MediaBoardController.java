@@ -16,7 +16,7 @@ import org.unipod.unipoderpbackend.service.media.MediaBoardQueryService;
 @RequestMapping("/operations/media")
 @Validated
 public class MediaBoardController {
-    static final String READ_ROLES = OperationsRoles.READ;
+    static final String READ_ROLES = OperationsRoles.MULTIMEDIA_READ;
 
     private final MediaBoardQueryService board;
 

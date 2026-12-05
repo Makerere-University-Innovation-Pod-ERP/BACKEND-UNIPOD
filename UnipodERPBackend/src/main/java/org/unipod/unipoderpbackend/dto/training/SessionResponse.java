@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.unipod.unipoderpbackend.model.training.TrainingParticipant;
 import org.unipod.unipoderpbackend.model.training.TrainingSession;
 import org.unipod.unipoderpbackend.model.training.TrainingStatus;
+import org.unipod.unipoderpbackend.model.training.TrainingTrack;
 
 /**
  * The frontend's session shape ({@code date} is the start time), plus the fields it does not
@@ -28,7 +29,13 @@ public record SessionResponse(
         OffsetDateTime endsAt,
         int fee,
         boolean safetyCourse,
-        boolean published) {
+        boolean published,
+        int studentFee,
+        int publicFee,
+        TrainingTrack track,
+        String modules,
+        String certificateTitle,
+        UUID facilityId) {
 
     /**
      * @param participants the session's non-cancelled participants, which are exactly the ones
@@ -51,6 +58,12 @@ public record SessionResponse(
                 session.getEndsAt().atZone(zone).toOffsetDateTime(),
                 session.getFee(),
                 session.isSafetyCourse(),
-                session.isPublished());
+                session.isPublished(),
+                session.getStudentFee(),
+                session.getPublicFee(),
+                session.getTrack(),
+                session.getModules(),
+                session.getCertificateTitle(),
+                session.getFacilityId());
     }
 }

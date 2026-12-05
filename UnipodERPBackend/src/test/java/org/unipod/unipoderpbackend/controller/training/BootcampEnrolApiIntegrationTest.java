@@ -168,6 +168,7 @@ class BootcampEnrolApiIntegrationTest {
     @Test
     void anUnknownSessionOrAnotherDepartmentsSessionIsNotFound() throws Exception {
         mockMvc.perform(post("/telecoms/bootcamps/{id}/enroll", UUID.randomUUID()).with(admin())
+                        .header("X-Accepted-Rules-Version", "e7f677ce01de201e8ba7130f7d8dd9fd")
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isNotFound());
 
@@ -204,6 +205,7 @@ class BootcampEnrolApiIntegrationTest {
         mockMvc.perform(enrol(session, "{\"name\": \"A\", \"email\": \"a@b.ug\", \"phone\": \"1\"}", admin()))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(post("/telecoms/bootcamps/not-an-id/enroll").with(admin())
+                        .header("X-Accepted-Rules-Version", "e7f677ce01de201e8ba7130f7d8dd9fd")
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isBadRequest());
     }
@@ -217,6 +219,10 @@ class BootcampEnrolApiIntegrationTest {
         OperationsTestData.member(jdbcTemplate, OperationsTestData.sector(jdbcTemplate, "Textile"), theirs);
 
         mockMvc.perform(enrol(session, BODY, user(ours).roles("DEPARTMENT_COORDINATOR"))).andExpect(status().isOk());
+        String ownerBody = BODY.replace("Martha Akello", "Telecoms Owner")
+                .replace("martha@unipod.test", "owner@unipod.test")
+                .replace("S24/1048", "S3");
+        mockMvc.perform(enrol(session, ownerBody, as("TELECOMS_DOMAIN_OWNER"))).andExpect(status().isOk());
         mockMvc.perform(enrol(session, BODY.replace("S24/1048", "S1"), user(theirs).roles("DEPARTMENT_COORDINATOR")))
                 .andExpect(status().isForbidden());
         for (String role : BootcampTestData.NON_MANAGE_ROLES) {
@@ -224,7 +230,7 @@ class BootcampEnrolApiIntegrationTest {
         }
         mockMvc.perform(post("/telecoms/bootcamps/{id}/enroll", session.getId())
                 .contentType(MediaType.APPLICATION_JSON).content(BODY)).andExpect(status().isUnauthorized());
-        assertEquals(1, participants.countSeats(session.getId()));
+        assertEquals(2, participants.countSeats(session.getId()));
     }
 
     // ----- helpers
@@ -235,7 +241,9 @@ class BootcampEnrolApiIntegrationTest {
 
     private static MockHttpServletRequestBuilder enrol(TrainingSession session, String json, RequestPostProcessor who) {
         return post("/telecoms/bootcamps/{id}/enroll", session.getId()).with(who)
-                .contentType(MediaType.APPLICATION_JSON).content(json);
+                .contentType(MediaType.APPLICATION_JSON)
+                .header("X-Accepted-Rules-Version", "e7f677ce01de201e8ba7130f7d8dd9fd")
+                .content(json);
     }
 
     private static RequestPostProcessor admin() {

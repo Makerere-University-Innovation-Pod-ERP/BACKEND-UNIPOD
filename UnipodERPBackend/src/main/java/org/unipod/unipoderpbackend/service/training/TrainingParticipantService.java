@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.*;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.dto.operations.BulkAttendancePassResponse;
@@ -13,6 +14,10 @@ import org.unipod.unipoderpbackend.exception.training.TrainingConflictException;
 import org.unipod.unipoderpbackend.exception.training.TrainingNotFoundException;
 import org.unipod.unipoderpbackend.model.audit.AuditEvent;
 import org.unipod.unipoderpbackend.model.authorization.Actor;
+import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
+import org.unipod.unipoderpbackend.model.finance.InvoiceStatus;
+import org.unipod.unipoderpbackend.model.finance.InvoiceSourceType;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.model.operations.MachineBookingEligibility;
 import org.unipod.unipoderpbackend.model.training.AttendanceStatus;
 import org.unipod.unipoderpbackend.model.training.RegistrationStatus;
@@ -21,7 +26,9 @@ import org.unipod.unipoderpbackend.model.training.TrainingSession;
 import org.unipod.unipoderpbackend.repository.operations.MachineBookingEligibilityRepository;
 import org.unipod.unipoderpbackend.repository.training.TrainingParticipantRepository;
 import org.unipod.unipoderpbackend.repository.training.TrainingSessionRepository;
+import org.unipod.unipoderpbackend.repository.finance.InvoiceRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditService;
+import org.unipod.unipoderpbackend.service.operations.DepartmentAccess;
 
 /**
  * Changes to one registration. Every change takes the session row lock, like registration does, so
@@ -37,23 +44,29 @@ public class TrainingParticipantService {
     private final MachineBookingEligibilityRepository eligibilities;
     private final AuditService audit;
     private final Clock clock;
+    private final InvoiceRepository invoices;
+    private final DepartmentAccess departmentAccess;
 
     public TrainingParticipantService(
             TrainingSessionRepository sessions,
             TrainingParticipantRepository participants,
             MachineBookingEligibilityRepository eligibilities,
             AuditService audit,
-            Clock clock) {
+            Clock clock,
+            InvoiceRepository invoices,
+            DepartmentAccess departmentAccess) {
         this.sessions = sessions;
         this.participants = participants;
         this.eligibilities = eligibilities;
         this.audit = audit;
         this.clock = clock;
+        this.invoices = invoices;
+        this.departmentAccess = departmentAccess;
     }
 
     @Transactional
     public void remove(UUID sessionId, UUID participantId, Actor actor) {
-        Registration registration = lock(sessionId, participantId);
+        Registration registration = lock(sessionId, participantId, actor);
         Instant now = clock.instant();
         String before = registration.participant().getStatus().name();
         registration.participant().cancel(now);
@@ -67,7 +80,7 @@ public class TrainingParticipantService {
 
     @Transactional
     public SessionResponse recordAttendance(UUID sessionId, AttendanceRequest request, Actor actor) {
-        Registration registration = lock(sessionId, request.participantId());
+        Registration registration = lock(sessionId, request.participantId(), actor);
         Instant now = clock.instant();
         String before = registration.participant().getAttendance().name();
         registration.participant().markAttendance(request.attendance(), now);
@@ -78,25 +91,52 @@ public class TrainingParticipantService {
         return view(registration.session(), now);
     }
 
-    /** Until David's invoices exist, a coordinator confirms payment by hand (D-018). */
+    /** A paid registration can only be confirmed after Finance verifies its linked invoice. */
     @Transactional
     public SessionResponse confirmPayment(UUID sessionId, UUID participantId, Actor actor) {
-        Registration registration = lock(sessionId, participantId);
+        Registration registration = lock(sessionId, participantId, actor);
+        TrainingParticipant participant = registration.participant();
+        if (participant.getStatus() != RegistrationStatus.PENDING_PAYMENT) {
+            throw new TrainingConflictException("This registration is not waiting for payment.");
+        }
+        UUID invoiceId = participant.getInvoiceId();
+        var invoice = invoiceId == null
+                ? findLegacyInvoice(participant)
+                : invoices.findById(invoiceId);
+        boolean paid = invoice
+                .map(linkedInvoice -> linkedInvoice.getStatus() == InvoiceStatus.PAID
+                        || linkedInvoice.getStatus() == InvoiceStatus.RECEIPTED)
+                .orElse(false);
+        if (!paid) {
+            throw new TrainingConflictException(
+                    "Finance must verify the registration's payment proof before confirming the seat.");
+        }
         Instant now = clock.instant();
-        String before = registration.participant().getStatus().name();
-        registration.participant().confirmPayment(now);
-        participants.saveAndFlush(registration.participant());
+        String before = participant.getStatus().name();
+        if (participant.getInvoiceId() == null) {
+            participant.attachInvoice(invoice.orElseThrow().getId());
+        }
+        participant.confirmPayment(now);
+        participants.saveAndFlush(participant);
         record(actor, "training.participant.payment_confirmed", registration,
                 Map.of("status", before),
-                Map.of("status", registration.participant().getStatus().name(),
+                Map.of("status", participant.getStatus().name(),
                         "sessionId", sessionId.toString(),
-                        "fee", registration.session().getFee()));
+                "fee", participant.getFee()));
         return view(registration.session(), now);
+    }
+
+    private java.util.Optional<org.unipod.unipoderpbackend.model.finance.Invoice> findLegacyInvoice(
+            TrainingParticipant participant) {
+        List<org.unipod.unipoderpbackend.model.finance.Invoice> matching = invoices
+                .findAllBySourceTypeAndSourceIdInOrderByCreatedAtDescIdDesc(
+                        InvoiceSourceType.SESSION, List.of(participant.getId().toString()));
+        return matching.size() == 1 ? java.util.Optional.of(matching.get(0)) : java.util.Optional.empty();
     }
 
     @Transactional
     public SessionResponse markPassed(UUID sessionId, UUID participantId, Actor actor) {
-        Registration registration = lock(sessionId, participantId);
+        Registration registration = lock(sessionId, participantId, actor);
         Instant now = clock.instant();
         registration.participant().markPassed(registration.session().isSafetyCourse(), now);
         participants.saveAndFlush(registration.participant());
@@ -113,6 +153,7 @@ public class TrainingParticipantService {
     public BulkAttendancePassResponse bulkPass(UUID sessionId, List<UUID> userIds, Actor actor) {
         TrainingSession session = sessions.findByIdForUpdate(sessionId)
                 .orElseThrow(TrainingNotFoundException::session);
+        requireMultimediaDepartment(actor, session);
         if (!session.isSafetyCourse()) {
             throw new TrainingConflictException("Only safety courses record a pass.");
         }
@@ -171,12 +212,20 @@ public class TrainingParticipantService {
                 session, participants.findActiveBySessionIds(List.of(session.getId())), now, clock.getZone());
     }
 
-    private Registration lock(UUID sessionId, UUID participantId) {
+    private Registration lock(UUID sessionId, UUID participantId, Actor actor) {
         TrainingSession session = sessions.findByIdForUpdate(sessionId)
                 .orElseThrow(TrainingNotFoundException::session);
+        requireMultimediaDepartment(actor, session);
         TrainingParticipant participant = participants.findActive(sessionId, participantId)
                 .orElseThrow(TrainingNotFoundException::participant);
         return new Registration(session, participant);
+    }
+
+    private void requireMultimediaDepartment(Actor actor, TrainingSession session) {
+        if (actor.role() == ApiUserRole.MULTIMEDIA_OFFICER
+                && !departmentAccess.requireSector(DepartmentCode.MULTIMEDIA).equals(session.getDepartmentId())) {
+            throw new AccessDeniedException("The Multimedia Officer can only manage the Multimedia department.");
+        }
     }
 
     private void record(

@@ -1,5 +1,7 @@
 package org.unipod.unipoderpbackend.service.equipment;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -8,12 +10,16 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.dto.equipment.CreateEquipmentRequest;
+import org.unipod.unipoderpbackend.dto.equipment.EquipmentFaultResponse;
+import org.unipod.unipoderpbackend.dto.equipment.UpdateEquipmentRepairRequest;
 import org.unipod.unipoderpbackend.exception.equipment.EquipmentConflictException;
 import org.unipod.unipoderpbackend.exception.equipment.EquipmentNotFoundException;
 import org.unipod.unipoderpbackend.model.audit.AuditEvent;
 import org.unipod.unipoderpbackend.model.authorization.Actor;
 import org.unipod.unipoderpbackend.model.equipment.EquipmentItem;
+import org.unipod.unipoderpbackend.model.equipment.EquipmentState;
 import org.unipod.unipoderpbackend.model.equipment.FaultReport;
+import org.unipod.unipoderpbackend.model.equipment.FaultRepairStatus;
 import org.unipod.unipoderpbackend.model.notification.NotificationType;
 import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.repository.equipment.EquipmentItemRepository;
@@ -34,15 +40,17 @@ public class EquipmentService {
     private final AuditService audit;
     private final ManagerNotifier notifier;
     private final Clock clock;
+    private final EntityManager entityManager;
 
     public EquipmentService(EquipmentItemRepository equipment, FaultReportRepository reports, DepartmentAccess access,
-                            AuditService audit, ManagerNotifier notifier, Clock clock) {
+                            AuditService audit, ManagerNotifier notifier, Clock clock, EntityManager entityManager) {
         this.equipment = equipment;
         this.reports = reports;
         this.access = access;
         this.audit = audit;
         this.notifier = notifier;
         this.clock = clock;
+        this.entityManager = entityManager;
     }
 
     @Transactional(readOnly = true)
@@ -96,12 +104,95 @@ public class EquipmentService {
         access.require(actor, department);
         EquipmentItem item = lockInDepartment(equipmentId, department);
         EquipmentAuditSnapshot before = EquipmentAuditSnapshot.of(item);
+        Instant now = clock.instant();
+        List<FaultReport> unresolvedReports = reports.findByEquipmentIdOrderByReportedAtDesc(item.getId()).stream()
+                .filter(report -> report.getRepairStatus() != FaultRepairStatus.RESOLVED)
+                .toList();
+        if (!unresolvedReports.isEmpty() && (note == null || note.isBlank())) {
+            throw new org.unipod.unipoderpbackend.exception.equipment.InvalidEquipmentException(
+                    "Add a resolution note before marking the equipment working.");
+        }
 
-        item.markWorking(note, clock.instant());
+        item.markWorking(note, now);
+        for (FaultReport report : unresolvedReports) {
+            EquipmentRepairAuditSnapshot beforeRepair = EquipmentRepairAuditSnapshot.from(report);
+            report.updateRepair(FaultRepairStatus.RESOLVED, null, null, null, note, now);
+            audit.log(AuditEvent.changed(
+                    actor,
+                    "equipment.repair_updated",
+                    "fault_report",
+                    report.getId(),
+                    beforeRepair,
+                    EquipmentRepairAuditSnapshot.from(report)));
+        }
 
         audit.log(AuditEvent.changed(actor, "equipment.marked_working", ENTITY, item.getId(), before,
                 EquipmentAuditSnapshot.of(item)));
         return item;
+    }
+
+    @Transactional(readOnly = true)
+    public List<EquipmentFaultResponse> faultHistory(Actor actor, DepartmentCode department, UUID equipmentId) {
+        access.require(actor, department);
+        EquipmentItem item = equipment.findById(equipmentId)
+                .filter(existing -> existing.getDepartment() == department)
+                .orElseThrow(EquipmentNotFoundException::equipment);
+        Instant now = clock.instant();
+        return reports.findByEquipmentIdOrderByReportedAtDesc(item.getId()).stream()
+                .map(report -> EquipmentFaultResponse.from(report, now))
+                .toList();
+    }
+
+    @Transactional
+    public EquipmentFaultResponse updateRepair(
+            Actor actor,
+            DepartmentCode department,
+            UUID faultId,
+            UpdateEquipmentRepairRequest request) {
+        access.require(actor, department);
+        FaultReport reportSnapshot = reports.findById(faultId)
+                .filter(existing -> existing.getEquipmentId() != null)
+                .orElseThrow(EquipmentNotFoundException::equipment);
+        EquipmentItem item = lockInDepartment(reportSnapshot.getEquipmentId(), department);
+        FaultReport report = reports.findByIdForUpdate(faultId)
+                .filter(existing -> item.getId().equals(existing.getEquipmentId()))
+                .orElseThrow(EquipmentNotFoundException::equipment);
+        entityManager.refresh(report, LockModeType.PESSIMISTIC_WRITE);
+        EquipmentRepairAuditSnapshot beforeRepair = EquipmentRepairAuditSnapshot.from(report);
+        EquipmentAuditSnapshot beforeItem = EquipmentAuditSnapshot.of(item);
+        Instant now = clock.instant();
+        report.updateRepair(
+                request.status(),
+                request.assignedTo(),
+                request.repairDueAt(),
+                request.repairCostUgx(),
+                request.resolutionNote(),
+                now);
+        reports.saveAndFlush(report);
+        boolean equipmentCleared = false;
+        if (report.getRepairStatus() == FaultRepairStatus.RESOLVED
+                && !reports.existsByEquipmentIdAndRepairStatusNot(item.getId(), FaultRepairStatus.RESOLVED)
+                && item.getState() == EquipmentState.FAULTY) {
+            item.markWorking(request.resolutionNote(), now);
+            equipmentCleared = true;
+        }
+        audit.log(AuditEvent.changed(
+                actor,
+                "equipment.repair_updated",
+                "fault_report",
+                report.getId(),
+                beforeRepair,
+                EquipmentRepairAuditSnapshot.from(report)));
+        if (equipmentCleared) {
+            audit.log(AuditEvent.changed(
+                    actor,
+                    "equipment.marked_working",
+                    ENTITY,
+                    item.getId(),
+                    beforeItem,
+                    EquipmentAuditSnapshot.of(item, null)));
+        }
+        return EquipmentFaultResponse.from(report, now);
     }
 
     /** Locks the row for the rest of the transaction; an item of another department is as good as missing. */
@@ -113,5 +204,20 @@ public class EquipmentService {
 
     private static EquipmentConflictException tagTaken() {
         return new EquipmentConflictException("That asset tag is already in the register.");
+    }
+
+    private record EquipmentRepairAuditSnapshot(
+            FaultRepairStatus status,
+            boolean assigned,
+            Instant repairDueAt,
+            Long repairCostUgx) {
+
+        private static EquipmentRepairAuditSnapshot from(FaultReport report) {
+            return new EquipmentRepairAuditSnapshot(
+                    report.getRepairStatus(),
+                    report.getAssignedTo() != null,
+                    report.getRepairDueAt(),
+                    report.getRepairCostUgx());
+        }
     }
 }

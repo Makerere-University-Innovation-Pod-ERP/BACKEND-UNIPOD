@@ -31,6 +31,7 @@ import org.unipod.unipoderpbackend.model.training.TrainingParticipant;
 import org.unipod.unipoderpbackend.model.training.TrainingSession;
 import org.unipod.unipoderpbackend.repository.training.TrainingParticipantRepository;
 import org.unipod.unipoderpbackend.repository.training.TrainingSessionRepository;
+import org.unipod.unipoderpbackend.support.OperationsTestData;
 
 /**
  * Not transactional on purpose: every request must commit on its own thread, so the database
@@ -104,6 +105,10 @@ class TrainingRegistrationConcurrencyTest {
         sessionId = paid.getId();
         TrainingParticipant participant = participants.saveAndFlush(
                 TrainingFixtures.participant(sessionId, "R-PAY", 50_000));
+        UUID invoiceId = OperationsTestData.invoice(
+                jdbcTemplate, "SESSION", participant.getId().toString(), "payer@test.local", "PAID", clock.instant());
+        participant.attachInvoice(invoiceId);
+        participants.saveAndFlush(participant);
 
         List<Integer> statuses = race(index -> post(
                 "/operations/training/sessions/{id}/participants/{pid}/confirm-payment", sessionId, participant.getId()));
@@ -120,7 +125,7 @@ class TrainingRegistrationConcurrencyTest {
         return race(index -> post("/operations/training/sessions/{id}/participants", sessionId)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
-                        {"name": "Racer", "regNumber": "%s", "department": "Engineering"}
+                        {"name": "Racer", "regNumber": "%s", "department": "Engineering", "acceptedRulesVersion": "e7f677ce01de201e8ba7130f7d8dd9fd"}
                         """.formatted(regNumberFor.apply(index))));
     }
 

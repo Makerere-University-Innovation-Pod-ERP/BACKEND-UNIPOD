@@ -125,6 +125,12 @@ public class PartnerService {
     }
 
     @Transactional(readOnly = true)
+    public PartnerResponse get(UUID id) {
+        Partner partner = partners.findById(id).orElseThrow(PartnerNotFoundException::new);
+        return toResponse(partner);
+    }
+
+    @Transactional(readOnly = true)
     public PartnersOverviewResponse overview() {
         List<PartnerResponse> all = list();
         long needingAttention = all.stream()

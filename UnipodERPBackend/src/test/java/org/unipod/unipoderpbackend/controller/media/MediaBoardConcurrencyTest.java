@@ -38,11 +38,15 @@ class MediaBoardConcurrencyTest {
     private JdbcTemplate jdbcTemplate;
 
     private UUID requestId;
+    private UUID invoiceId;
 
     @AfterEach
     void cleanUp() {
         // audit_log is append-only, so the audit line the winner wrote is left behind.
         if (requestId != null) {
+            if (invoiceId != null) {
+                jdbcTemplate.update("DELETE FROM invoices WHERE id = ?", invoiceId);
+            }
             jdbcTemplate.update("DELETE FROM media_requests WHERE id = ?", requestId);
         }
     }
@@ -50,6 +54,9 @@ class MediaBoardConcurrencyTest {
     @Test
     void ofSeveralPeopleMovingTheSameCardOnlyOneSucceeds() throws Exception {
         requestId = MediaBoardTestData.request(jdbcTemplate, "Race", "REQUESTED", Instant.parse("2026-11-12T05:00:00Z"));
+        invoiceId = org.unipod.unipoderpbackend.support.OperationsTestData.invoice(
+                jdbcTemplate, "REQUEST", requestId.toString(), "owner@test.local", "PAID",
+                Instant.parse("2026-11-12T05:00:00Z"));
 
         List<Integer> statuses = race();
 

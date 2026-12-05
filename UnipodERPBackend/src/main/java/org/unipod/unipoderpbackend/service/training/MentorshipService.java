@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.dto.training.CreateFollowUpRequest;
@@ -13,6 +14,7 @@ import org.unipod.unipoderpbackend.exception.training.TrainingConflictException;
 import org.unipod.unipoderpbackend.exception.training.TrainingNotFoundException;
 import org.unipod.unipoderpbackend.model.audit.AuditEvent;
 import org.unipod.unipoderpbackend.model.authorization.Actor;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.model.training.MentorshipFollowUp;
 import org.unipod.unipoderpbackend.repository.training.MentorshipFollowUpRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditService;
@@ -46,6 +48,12 @@ public class MentorshipService {
                 request.focus(),
                 request.priority(),
                 request.notes(),
+                DepartmentCode.MULTIMEDIA,
+                request.programName(),
+                request.cohort(),
+                request.outcome(),
+                request.nextSteps(),
+                request.progressPercent() == null ? 0 : request.progressPercent(),
                 clock.instant());
         followUps.saveAndFlush(followUp);
         audit.log(AuditEvent.created(
@@ -62,12 +70,31 @@ public class MentorshipService {
     @Transactional
     public FollowUpResponse update(UUID id, UpdateFollowUpRequest request, Actor actor) {
         MentorshipFollowUp followUp = followUps.findById(id).orElseThrow(TrainingNotFoundException::followUp);
+        requireMultimediaScope(actor, followUp);
         if (request.version() != null && request.version() != followUp.getVersion()) {
             throw staleFollowUp();
         }
-        String before = followUp.getStatus().name();
-        boolean notesChanged = request.notes() != null && !request.notes().strip().equals(followUp.getNotes());
-        followUp.update(request.status(), request.notes(), clock.instant());
+        String beforeStatus = followUp.getStatus().name();
+        String beforeNotes = followUp.getNotes();
+        String beforeOutcome = followUp.getOutcome();
+        String beforeNextSteps = followUp.getNextSteps();
+        int beforeProgress = followUp.getProgressPercent();
+        followUp.update(
+                request.status(),
+                request.notes(),
+                request.outcome(),
+                request.nextSteps(),
+                request.progressPercent(),
+                clock.instant());
+        boolean notesChanged = !beforeNotes.equals(followUp.getNotes());
+        boolean detailsChanged = notesChanged
+                || !beforeOutcome.equals(followUp.getOutcome())
+                || !beforeNextSteps.equals(followUp.getNextSteps())
+                || beforeProgress != followUp.getProgressPercent();
+        boolean statusChanged = !beforeStatus.equals(followUp.getStatus().name());
+        if (!statusChanged && !detailsChanged) {
+            return FollowUpResponse.from(followUp);
+        }
         try {
             followUps.saveAndFlush(followUp);
         } catch (ObjectOptimisticLockingFailureException concurrentEdit) {
@@ -78,9 +105,19 @@ public class MentorshipService {
                 "training.follow_up.updated",
                 FOLLOW_UP_ENTITY,
                 id,
-                Map.of("status", before),
-                Map.of("status", followUp.getStatus().name(), "notesChanged", notesChanged)));
+                Map.of("status", beforeStatus),
+                Map.of(
+                        "status", followUp.getStatus().name(),
+                        "notesChanged", notesChanged,
+                        "detailsChanged", detailsChanged)));
         return FollowUpResponse.from(followUp);
+    }
+
+    private static void requireMultimediaScope(Actor actor, MentorshipFollowUp followUp) {
+        if (actor.role() == org.unipod.unipoderpbackend.model.auth.ApiUserRole.MULTIMEDIA_OFFICER
+                && followUp.getDepartmentCode() != DepartmentCode.MULTIMEDIA) {
+            throw new AccessDeniedException("The Multimedia Officer can only access Multimedia follow-ups.");
+        }
     }
 
     private static TrainingConflictException staleFollowUp() {

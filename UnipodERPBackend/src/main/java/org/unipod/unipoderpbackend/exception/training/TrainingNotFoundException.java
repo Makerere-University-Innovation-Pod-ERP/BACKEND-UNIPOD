@@ -19,4 +19,8 @@ public class TrainingNotFoundException extends ResponseStatusException {
     public static TrainingNotFoundException followUp() {
         return new TrainingNotFoundException("Mentorship follow-up not found.");
     }
+
+    public static TrainingNotFoundException instructorAvailability() {
+        return new TrainingNotFoundException("Instructor availability window not found.");
+    }
 }

@@ -19,12 +19,12 @@ public class MediaContractController {
     public MediaContractController(MediaContractService contracts) { this.contracts = contracts; }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','FINANCE_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','FINANCE_OFFICER','MULTIMEDIA_OFFICER')")
     public List<Map<String,Object>> list() { return contracts.list(); }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','FINANCE_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','FINANCE_OFFICER','MULTIMEDIA_OFFICER')")
     public Map<String,Object> create(@Valid @RequestBody MediaContractRequest request, Authentication auth) {
         if (Boolean.TRUE.equals(request.generate_invoices())
                 && auth.getAuthorities().stream().noneMatch(authority ->
@@ -36,7 +36,7 @@ public class MediaContractController {
     }
 
     @PatchMapping("/{id}/status")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','MULTIMEDIA_OFFICER')")
     public Map<String,Object> transition(
             @PathVariable java.util.UUID id,
             @Valid @RequestBody MediaContractStatusRequest request,

@@ -18,6 +18,7 @@ import org.unipod.unipoderpbackend.exception.operations.DepartmentNotSetUpExcept
 import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
 import org.unipod.unipoderpbackend.model.authorization.Actor;
 import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
+import org.unipod.unipoderpbackend.repository.operations.DepartmentLookup;
 import org.unipod.unipoderpbackend.support.OperationsTestData;
 
 @SpringBootTest
@@ -28,6 +29,9 @@ class DepartmentAccessTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private DepartmentLookup departmentLookup;
 
     private UUID telecoms;
     private UUID textile;
@@ -104,6 +108,52 @@ class DepartmentAccessTest {
     }
 
     @Test
+    void textileDomainOwnerMayManageOnlyTextileDepartment() {
+        Actor owner = new Actor("textile@test.local", ApiUserRole.TEXTILE_DOMAIN_OWNER, Set.of(textile));
+
+        assertDoesNotThrow(() -> access.require(owner, DepartmentCode.TEXTILE));
+        assertDoesNotThrow(() -> access.requireManage(owner, DepartmentCode.TEXTILE));
+        assertThrows(AccessDeniedException.class, () -> access.require(owner, DepartmentCode.TELECOMS));
+        assertThrows(AccessDeniedException.class, () -> access.requireManage(owner, DepartmentCode.TELECOMS));
+    }
+
+    @Test
+    void textileDomainOwnerWithoutTextileMembershipIsRefused() {
+        Actor owner = new Actor("textile@test.local", ApiUserRole.TEXTILE_DOMAIN_OWNER, Set.of(telecoms));
+
+        assertThrows(AccessDeniedException.class, () -> access.require(owner, DepartmentCode.TEXTILE));
+        assertThrows(AccessDeniedException.class, () -> access.requireManage(owner, DepartmentCode.TEXTILE));
+    }
+
+    @Test
+    void telecomsDomainOwnerMayManageOnlyTelecoms() {
+        Actor owner = new Actor("telecoms@test.local", ApiUserRole.TELECOMS_DOMAIN_OWNER, Set.of());
+
+        assertDoesNotThrow(() -> access.require(owner, DepartmentCode.TELECOMS));
+        assertDoesNotThrow(() -> access.requireManage(owner, DepartmentCode.TELECOMS));
+        for (DepartmentCode department : DepartmentCode.values()) {
+            if (department != DepartmentCode.TELECOMS) {
+                assertThrows(AccessDeniedException.class, () -> access.require(owner, department));
+                assertThrows(AccessDeniedException.class, () -> access.requireManage(owner, department));
+            }
+        }
+    }
+
+    @Test
+    void multimediaOfficerMayOnlyAccessAndManageMultimedia() {
+        Actor officer = new Actor("media@test.local", ApiUserRole.MULTIMEDIA_OFFICER, Set.of());
+
+        assertDoesNotThrow(() -> access.require(officer, DepartmentCode.MULTIMEDIA));
+        assertDoesNotThrow(() -> access.requireManage(officer, DepartmentCode.MULTIMEDIA));
+        for (DepartmentCode department : DepartmentCode.values()) {
+            if (department != DepartmentCode.MULTIMEDIA) {
+                assertThrows(AccessDeniedException.class, () -> access.require(officer, department));
+                assertThrows(AccessDeniedException.class, () -> access.requireManage(officer, department));
+            }
+        }
+    }
+
+    @Test
     void sectorNamesMatchTheDepartmentAliases() {
         assertEquals(Optional.of(DepartmentCode.TELECOMS), DepartmentSectorNames.codeOf(" Telecom Lab "));
         assertEquals(Optional.of(DepartmentCode.TELECOMS), DepartmentSectorNames.codeOf("Telecommunications"));
@@ -129,6 +179,16 @@ class DepartmentAccessTest {
 
         assertEquals(telecoms, access.requireSector(DepartmentCode.TELECOMS));
         assertEquals(facility, access.requireFacility(DepartmentCode.TELECOMS));
+    }
+
+    @Test
+    void findsFacilitiesForEveryMultimediaDepartmentAlias() {
+        jdbcTemplate.update("DELETE FROM facilities WHERE lower(btrim(name)) IN ('media','multimedia')");
+        UUID mediaFacility = OperationsTestData.facility(jdbcTemplate, "Media", 4);
+        UUID multimediaFacility = OperationsTestData.facility(jdbcTemplate, "Multimedia", 4);
+
+        assertEquals(Set.of(mediaFacility, multimediaFacility),
+                Set.copyOf(departmentLookup.facilityIds(DepartmentCode.MULTIMEDIA)));
     }
 
     @Test

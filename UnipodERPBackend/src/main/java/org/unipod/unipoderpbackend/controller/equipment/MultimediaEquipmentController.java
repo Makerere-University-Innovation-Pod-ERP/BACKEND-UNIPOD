@@ -10,14 +10,17 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.unipod.unipoderpbackend.dto.equipment.CreateEquipmentRequest;
 import org.unipod.unipoderpbackend.dto.equipment.EquipmentResponse;
+import org.unipod.unipoderpbackend.dto.equipment.EquipmentFaultResponse;
 import org.unipod.unipoderpbackend.dto.equipment.MarkEquipmentWorkingRequest;
 import org.unipod.unipoderpbackend.dto.equipment.ReportEquipmentFaultRequest;
+import org.unipod.unipoderpbackend.dto.equipment.UpdateEquipmentRepairRequest;
 import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.security.CurrentActor;
 import org.unipod.unipoderpbackend.service.equipment.EquipmentService;
@@ -41,6 +44,21 @@ public class MultimediaEquipmentController {
     @PreAuthorize(EquipmentRoles.READ)
     public List<EquipmentResponse> list() {
         return equipment.list(DEPARTMENT).stream().map(EquipmentResponse::from).toList();
+    }
+
+    @GetMapping("/{id}/faults")
+    @PreAuthorize(EquipmentRoles.READ)
+    public List<EquipmentFaultResponse> faultHistory(@PathVariable UUID id, Authentication authentication) {
+        return equipment.faultHistory(currentActor.from(authentication), DEPARTMENT, id);
+    }
+
+    @PatchMapping("/faults/{faultId}")
+    @PreAuthorize(EquipmentRoles.MANAGE)
+    public EquipmentFaultResponse updateRepair(
+            @PathVariable UUID faultId,
+            @Valid @RequestBody UpdateEquipmentRepairRequest request,
+            Authentication authentication) {
+        return equipment.updateRepair(currentActor.from(authentication), DEPARTMENT, faultId, request);
     }
 
     @PostMapping

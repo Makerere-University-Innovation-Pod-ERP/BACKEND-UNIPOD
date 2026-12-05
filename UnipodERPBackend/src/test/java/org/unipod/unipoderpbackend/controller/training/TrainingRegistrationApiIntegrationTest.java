@@ -41,7 +41,7 @@ import org.unipod.unipoderpbackend.repository.training.TrainingSessionRepository
 class TrainingRegistrationApiIntegrationTest {
     private static final String BODY = """
             {"name": "Amina Nakato", "regNumber": "2021/HD01/0001U", "department": "Engineering",
-             "contactEmail": "amina@students.test"}
+             "contactEmail": "amina@students.test", "acceptedRulesVersion": "e7f677ce01de201e8ba7130f7d8dd9fd"}
             """;
 
     @Autowired

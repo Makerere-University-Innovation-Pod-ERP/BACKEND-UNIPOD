@@ -60,6 +60,7 @@ class MediaBoardEditApiIntegrationTest {
     @Test
     void movesARequestForwardOneStepAtATimeAndAuditsEachMove() throws Exception {
         UUID id = MediaBoardTestData.request(jdbcTemplate, "Open day", "REQUESTED", NOW);
+        OperationsTestData.invoice(jdbcTemplate, "REQUEST", id.toString(), "owner@test.local", "PAID", NOW);
 
         for (String next : new String[] {"SCHEDULED", "IN_PRODUCTION", "DELIVERED"}) {
             JsonNode card = ZodShape.parse(mockMvc.perform(moveTo(id, next, admin()))
@@ -94,11 +95,40 @@ class MediaBoardEditApiIntegrationTest {
     @Test
     void theOverviewFollowsAMove() throws Exception {
         UUID id = MediaBoardTestData.request(jdbcTemplate, "Move me", "REQUESTED", NOW);
+        OperationsTestData.invoice(jdbcTemplate, "REQUEST", id.toString(), "owner@test.local", "PAID", NOW);
         long before = overview().get("scheduledCount").asLong();
 
         mockMvc.perform(moveTo(id, "SCHEDULED", admin())).andExpect(status().isOk());
 
         assertEquals(before + 1, overview().get("scheduledCount").asLong());
+    }
+
+    @Test
+    void refusesSchedulingUntilFinanceVerifiesPayment() throws Exception {
+        UUID id = MediaBoardTestData.request(jdbcTemplate, "Unpaid request", "REQUESTED", NOW);
+        OperationsTestData.invoice(jdbcTemplate, "REQUEST", id.toString(), "owner@test.local", "WAITING_FOR_PROOF", NOW);
+
+        mockMvc.perform(moveTo(id, "SCHEDULED", admin()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(
+                        "A request can only be scheduled once Finance confirms payment."));
+
+        assertEquals("REQUESTED", jdbcTemplate.queryForObject(
+                "SELECT status FROM media_requests WHERE id = ?", String.class, id));
+        assertEquals(0, AuditTestSupport.lines(entityManager, jdbcTemplate, id).size());
+    }
+
+    @Test
+    void refusesSchedulingAnUnquotedBriefUntilFinanceVerifiesPayment() throws Exception {
+        UUID id = MediaBoardTestData.request(jdbcTemplate, "Unquoted brief", "REQUESTED", NOW);
+
+        mockMvc.perform(moveTo(id, "SCHEDULED", admin()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(
+                        "A request can only be scheduled once Finance confirms payment."));
+
+        assertEquals("REQUESTED", jdbcTemplate.queryForObject(
+                "SELECT status FROM media_requests WHERE id = ?", String.class, id));
     }
 
     @ParameterizedTest
@@ -172,6 +202,7 @@ class MediaBoardEditApiIntegrationTest {
     @Test
     void aCoordinatorOfTheMultimediaDepartmentMayMoveACard() throws Exception {
         UUID id = MediaBoardTestData.request(jdbcTemplate, "Mine", "REQUESTED", NOW);
+        OperationsTestData.invoice(jdbcTemplate, "REQUEST", id.toString(), "owner@test.local", "PAID", NOW);
         String email = "mm-" + UUID.randomUUID() + "@test.local";
         OperationsTestData.member(jdbcTemplate, multimedia, email);
 
@@ -180,6 +211,21 @@ class MediaBoardEditApiIntegrationTest {
 
         assertEquals("DEPARTMENT_COORDINATOR",
                 AuditTestSupport.lines(entityManager, jdbcTemplate, id).get(0).get("actor_role"));
+    }
+
+    @Test
+    void aMultimediaOfficerMayMoveAndEditMediaCards() throws Exception {
+        UUID id = MediaBoardTestData.request(jdbcTemplate, "Officer work", "REQUESTED", NOW);
+        OperationsTestData.invoice(jdbcTemplate, "REQUEST", id.toString(), "owner@test.local", "PAID", NOW);
+        RequestPostProcessor officer = user("media-" + UUID.randomUUID() + "@test.local").roles("MULTIMEDIA_OFFICER");
+
+        mockMvc.perform(moveTo(id, "SCHEDULED", officer)).andExpect(status().isOk());
+        mockMvc.perform(details(id, "{\"assignee\": \"Media Officer\"}", officer)).andExpect(status().isOk());
+
+        assertEquals("SCHEDULED", jdbcTemplate.queryForObject(
+                "SELECT status FROM media_requests WHERE id = ?", String.class, id));
+        assertEquals("Media Officer", jdbcTemplate.queryForObject(
+                "SELECT assignee FROM media_requests WHERE id = ?", String.class, id));
     }
 
     @Test

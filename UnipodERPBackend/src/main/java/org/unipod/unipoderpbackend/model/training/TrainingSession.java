@@ -2,6 +2,8 @@ package org.unipod.unipoderpbackend.model.training;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
@@ -9,18 +11,22 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.unipod.unipoderpbackend.exception.training.InvalidTrainingException;
+import org.unipod.unipoderpbackend.model.auth.AccountKind;
 
 @Entity
 @Table(name = "training_sessions")
 public class TrainingSession {
     // The frontend does not always send an end time, so a session defaults to a two-hour slot.
-    static final Duration DEFAULT_DURATION = Duration.ofHours(2);
+    public static final Duration DEFAULT_DURATION = Duration.ofHours(2);
 
     @Id
     private UUID id;
 
     @Column(name = "department_id", nullable = false)
     private UUID departmentId;
+
+    @Column(name = "facility_id")
+    private UUID facilityId;
 
     @Column(nullable = false, length = 200)
     private String title;
@@ -45,6 +51,22 @@ public class TrainingSession {
 
     @Column(nullable = false)
     private int fee;
+
+    @Column(name = "student_fee_ugx", nullable = false)
+    private int studentFee;
+
+    @Column(name = "public_fee_ugx", nullable = false)
+    private int publicFee;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "training_track", nullable = false, length = 32)
+    private TrainingTrack track = TrainingTrack.OTHER;
+
+    @Column(nullable = false, length = 2000)
+    private String modules = "";
+
+    @Column(name = "certificate_title", length = 200)
+    private String certificateTitle;
 
     @Column(name = "safety_course", nullable = false)
     private boolean safetyCourse;
@@ -84,6 +106,55 @@ public class TrainingSession {
             boolean published,
             Instant now
     ) {
+        this(id, departmentId, title, facilitator, startsAt, endsAt, capacity, venue, description,
+                fee, fee, fee, TrainingTrack.OTHER, "", null, safetyCourse, published, now);
+    }
+
+    public TrainingSession(
+            UUID id,
+            UUID departmentId,
+            String title,
+            String facilitator,
+            Instant startsAt,
+            Instant endsAt,
+            int capacity,
+            String venue,
+            String description,
+            int fee,
+            int studentFee,
+            int publicFee,
+            TrainingTrack track,
+            String modules,
+            String certificateTitle,
+            boolean safetyCourse,
+            boolean published,
+            Instant now
+    ) {
+        this(id, departmentId, title, facilitator, startsAt, endsAt, capacity, venue, description,
+                fee, studentFee, publicFee, track, modules, certificateTitle, null, safetyCourse, published, now);
+    }
+
+    public TrainingSession(
+            UUID id,
+            UUID departmentId,
+            String title,
+            String facilitator,
+            Instant startsAt,
+            Instant endsAt,
+            int capacity,
+            String venue,
+            String description,
+            int fee,
+            int studentFee,
+            int publicFee,
+            TrainingTrack track,
+            String modules,
+            String certificateTitle,
+            UUID facilityId,
+            boolean safetyCourse,
+            boolean published,
+            Instant now
+    ) {
         if (id == null || departmentId == null || startsAt == null || now == null) {
             throw new InvalidTrainingException("A session needs a department and a start time.");
         }
@@ -94,11 +165,12 @@ public class TrainingSession {
         if (capacity <= 0) {
             throw new InvalidTrainingException("Capacity must be at least 1.");
         }
-        if (fee < 0) {
+        if (fee < 0 || studentFee < 0 || publicFee < 0) {
             throw new InvalidTrainingException("The fee cannot be negative.");
         }
         this.id = id;
         this.departmentId = departmentId;
+        this.facilityId = facilityId;
         this.title = required(title, "title");
         this.facilitator = required(facilitator, "facilitator");
         this.venue = required(venue, "venue");
@@ -107,6 +179,12 @@ public class TrainingSession {
         this.endsAt = end;
         this.capacity = capacity;
         this.fee = fee;
+        this.studentFee = studentFee;
+        this.publicFee = publicFee;
+        this.track = track == null ? TrainingTrack.OTHER : track;
+        this.modules = modules == null ? "" : modules.strip();
+        this.certificateTitle = certificateTitle == null || certificateTitle.isBlank()
+                ? null : certificateTitle.strip();
         this.safetyCourse = safetyCourse;
         this.published = published;
         this.createdAt = now;
@@ -146,6 +224,10 @@ public class TrainingSession {
         return departmentId;
     }
 
+    public UUID getFacilityId() {
+        return facilityId;
+    }
+
     public String getTitle() {
         return title;
     }
@@ -176,6 +258,36 @@ public class TrainingSession {
 
     public int getFee() {
         return fee;
+    }
+
+    public int getStudentFee() {
+        return studentFee;
+    }
+
+    public int getPublicFee() {
+        return publicFee;
+    }
+
+    public int feeFor(AccountKind accountKind) {
+        if (safetyCourse) {
+            if (fee > 0) {
+                return fee;
+            }
+            return accountKind == AccountKind.STUDENT ? studentFee : publicFee;
+        }
+        return accountKind == AccountKind.STUDENT ? studentFee : publicFee;
+    }
+
+    public TrainingTrack getTrack() {
+        return track;
+    }
+
+    public String getModules() {
+        return modules;
+    }
+
+    public String getCertificateTitle() {
+        return certificateTitle;
     }
 
     public boolean isSafetyCourse() {

@@ -24,7 +24,9 @@ import org.unipod.unipoderpbackend.model.authorization.AuthorizationResource;
 import org.unipod.unipoderpbackend.model.finance.InvoiceSourceType;
 import org.unipod.unipoderpbackend.model.finance.PriceItemStatus;
 import org.unipod.unipoderpbackend.model.finance.PriceListItem;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.repository.finance.PriceListItemRepository;
+import org.unipod.unipoderpbackend.repository.operations.DepartmentLookup;
 import org.unipod.unipoderpbackend.service.audit.AuditService;
 import org.unipod.unipoderpbackend.service.authorization.AuthorizationService;
 import org.unipod.unipoderpbackend.service.sector.SectorService;
@@ -39,6 +41,7 @@ public class PriceListService {
     private final AuditService audit;
     private final InvoiceService invoices;
     private final Clock clock;
+    private final DepartmentLookup departmentLookup;
 
     public PriceListService(
             PriceListItemRepository items,
@@ -46,7 +49,8 @@ public class PriceListService {
             AuthorizationService authorization,
             AuditService audit,
             InvoiceService invoices,
-            Clock clock
+            Clock clock,
+            DepartmentLookup departmentLookup
     ) {
         this.items = items;
         this.departments = departments;
@@ -54,6 +58,7 @@ public class PriceListService {
         this.audit = audit;
         this.invoices = invoices;
         this.clock = clock;
+        this.departmentLookup = departmentLookup;
     }
 
     @Transactional(readOnly = true)
@@ -78,6 +83,7 @@ public class PriceListService {
             status = PriceItemStatus.PROPOSED;
         }
         departments.requireActive(request.departmentId());
+        requireFreePriceSupported(request.departmentId(), request.priceUgx());
         Instant now = clock.instant();
         LocalDate effectiveFrom = request.effectiveFrom() == null
                 ? LocalDate.ofInstant(now, clock.getZone())
@@ -103,6 +109,8 @@ public class PriceListService {
         PriceListItem item = require(id);
         authorization.authorize(actor, AuthorizationAction.PRICE_LIST_MANAGE, resource(item.getDepartmentId()));
         var before = PriceListItemResponse.snapshot(item);
+        long nextPrice = request.priceUgx() == null ? item.getPriceUgx() : request.priceUgx();
+        requireFreePriceSupported(item.getDepartmentId(), nextPrice);
         item.change(
                 request.service() == null ? null : request.service().trim(),
                 request.unit(),
@@ -121,6 +129,10 @@ public class PriceListService {
     public InvoiceResponse invoice(Actor actor, UUID id, InvoiceFromPriceRequest request) {
         PriceListItem item = require(id);
         authorization.authorize(actor, AuthorizationAction.PRICE_LIST_MANAGE, resource(item.getDepartmentId()));
+        if (item.getPriceUgx() == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "A free service does not need an invoice.");
+        }
         return invoiceFor(id, request.customerEmail(), request.customerName(),
                 request.quantity() == null ? 1 : request.quantity(), request.sourceType(), request.sourceId(), actor.email());
     }
@@ -171,6 +183,17 @@ public class PriceListService {
 
     private boolean canPropose(Actor actor, UUID departmentId) {
         return authorization.check(actor, AuthorizationAction.PRICE_LIST_PROPOSE, resource(departmentId)).allowed();
+    }
+
+    private void requireFreePriceSupported(UUID departmentId, long priceUgx) {
+        if (priceUgx != 0) {
+            return;
+        }
+        if (!departmentLookup.sectorIds(DepartmentCode.MULTIMEDIA).contains(departmentId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.UNPROCESSABLE_CONTENT,
+                    "Free price items are only supported for the Multimedia department.");
+        }
     }
 
     private static AuthorizationResource resource(UUID departmentId) {

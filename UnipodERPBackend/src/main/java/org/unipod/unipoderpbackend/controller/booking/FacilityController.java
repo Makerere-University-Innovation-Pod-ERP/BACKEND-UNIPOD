@@ -19,6 +19,7 @@ import org.unipod.unipoderpbackend.dto.booking.CreateFacilityRequest;
 import org.unipod.unipoderpbackend.dto.booking.FacilityResponse;
 import org.unipod.unipoderpbackend.dto.booking.UpdateFacilitySafetyPassRequest;
 import org.unipod.unipoderpbackend.dto.booking.UpdateFacilityStatusRequest;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.service.booking.FacilityService;
 
 @RestController
@@ -34,8 +35,12 @@ public class FacilityController {
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'DEPARTMENT_COORDINATOR', "
             + "'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'REVIEWER', 'SECTOR_OFFICER', "
-            + "'FINANCE_OFFICER', 'SUBMITTER', 'OBSERVER')")
-    public List<FacilityResponse> list() {
+            + "'FINANCE_OFFICER', 'SUBMITTER', 'OBSERVER', 'MULTIMEDIA_OFFICER')")
+    public List<FacilityResponse> list(Authentication authentication) {
+        if (authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_MULTIMEDIA_OFFICER"))) {
+            return facilities.listByDepartment(DepartmentCode.MULTIMEDIA);
+        }
         return facilities.list();
     }
 
