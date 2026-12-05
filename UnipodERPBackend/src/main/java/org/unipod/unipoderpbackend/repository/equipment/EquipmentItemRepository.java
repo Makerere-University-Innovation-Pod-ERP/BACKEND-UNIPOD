@@ -22,4 +22,7 @@ public interface EquipmentItemRepository extends JpaRepository<EquipmentItem, UU
 
     @Query("select count(e) > 0 from EquipmentItem e where lower(e.assetTag) = lower(:assetTag)")
     boolean existsByAssetTagIgnoringCase(@Param("assetTag") String assetTag);
+
+    @Query("select count(e) > 0 from EquipmentItem e where lower(e.assetTag) = lower(:assetTag) and e.id <> :id")
+    boolean existsByAssetTagIgnoringCaseAndIdNot(@Param("assetTag") String assetTag, @Param("id") UUID id);
 }

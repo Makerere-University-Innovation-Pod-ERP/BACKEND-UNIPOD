@@ -1,6 +1,7 @@
 package org.unipod.unipoderpbackend.service.training;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -21,11 +22,15 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.unipod.unipoderpbackend.dto.sector.SectorFilterOption;
 import org.unipod.unipoderpbackend.dto.training.CreateSessionRequest;
+import org.unipod.unipoderpbackend.dto.training.UpdateSessionRequest;
 import org.unipod.unipoderpbackend.exception.training.InvalidTrainingException;
+import org.unipod.unipoderpbackend.exception.training.TrainingConflictException;
 import org.unipod.unipoderpbackend.model.authorization.Actor;
 import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
 import org.unipod.unipoderpbackend.model.booking.Facility;
 import org.unipod.unipoderpbackend.model.booking.FacilityStatus;
+import org.unipod.unipoderpbackend.model.training.TrainingSession;
+import org.unipod.unipoderpbackend.model.training.TrainingTrack;
 import org.unipod.unipoderpbackend.repository.booking.BookingRepository;
 import org.unipod.unipoderpbackend.repository.booking.FacilityRepository;
 import org.unipod.unipoderpbackend.repository.operations.TimetableBlockRepository;
@@ -119,6 +124,78 @@ class TrainingSessionServiceTest {
                 org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void refusesToEditAFinishedSession() {
+        TrainingSession session = session(NOW.minusSeconds(7200), NOW.minusSeconds(3600), 10);
+        when(sessions.findByIdForUpdate(session.getId())).thenReturn(java.util.Optional.of(session));
+
+        assertThrows(TrainingConflictException.class,
+                () -> service.update(session.getId(), updateRequest(START, 10, null), administrator()));
+
+        verify(sessions, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void refusesToShrinkCapacityBelowTheSeatsAlreadyTaken() {
+        TrainingSession session = session(START.toInstant(), START.plusHours(2).toInstant(), 10);
+        when(sessions.findByIdForUpdate(session.getId())).thenReturn(java.util.Optional.of(session));
+        when(participants.countSeats(session.getId())).thenReturn(5L);
+
+        assertThrows(TrainingConflictException.class,
+                () -> service.update(session.getId(), updateRequest(START, 4, null), administrator()));
+
+        verify(sessions, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void refusesToChangeFeesAfterParticipantsRegistered() {
+        TrainingSession session = session(START.toInstant(), START.plusHours(2).toInstant(), 10);
+        when(sessions.findByIdForUpdate(session.getId())).thenReturn(java.util.Optional.of(session));
+        when(participants.countSeats(session.getId())).thenReturn(2L);
+
+        assertThrows(TrainingConflictException.class,
+                () -> service.update(session.getId(), updateRequest(START, 10, 5_000), administrator()));
+
+        verify(sessions, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void refusesToDeleteASessionWithParticipantRows() {
+        TrainingSession session = session(START.toInstant(), START.plusHours(2).toInstant(), 10);
+        when(sessions.findByIdForUpdate(session.getId())).thenReturn(java.util.Optional.of(session));
+        when(participants.existsBySessionId(session.getId())).thenReturn(true);
+
+        assertThrows(TrainingConflictException.class, () -> service.delete(session.getId(), administrator()));
+
+        verify(sessions, never()).delete(any());
+        verify(audit, never()).log(any());
+    }
+
+    @Test
+    void deletesASessionWithoutParticipantRowsAndRecordsIt() {
+        TrainingSession session = session(START.toInstant(), START.plusHours(2).toInstant(), 10);
+        when(sessions.findByIdForUpdate(session.getId())).thenReturn(java.util.Optional.of(session));
+        when(participants.existsBySessionId(session.getId())).thenReturn(false);
+
+        service.delete(session.getId(), administrator());
+
+        verify(sessions).delete(session);
+        verify(sessions).flush();
+        verify(audit).log(any());
+    }
+
+    private TrainingSession session(Instant startsAt, Instant endsAt, int capacity) {
+        return new TrainingSession(
+                UUID.randomUUID(), departmentId, "Workshop", "Facilitator", startsAt, endsAt, capacity,
+                "Studio", "", 0, false, true, NOW);
+    }
+
+    private UpdateSessionRequest updateRequest(OffsetDateTime date, int capacity, Integer fee) {
+        return new UpdateSessionRequest(
+                "Workshop", "Facilitator", date, null, capacity, "Studio", "", fee, null, null,
+                null, null, TrainingTrack.OTHER, null, null, null);
     }
 
     private CreateSessionRequest request(int capacity) {

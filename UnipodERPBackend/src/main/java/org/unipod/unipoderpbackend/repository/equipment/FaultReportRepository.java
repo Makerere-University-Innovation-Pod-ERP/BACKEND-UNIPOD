@@ -16,5 +16,6 @@ public interface FaultReportRepository extends JpaRepository<FaultReport, UUID> 
     java.util.Optional<FaultReport> findByIdForUpdate(@Param("id") UUID id);
 
     List<FaultReport> findByEquipmentIdOrderByReportedAtDesc(UUID equipmentId);
+    boolean existsByEquipmentId(UUID equipmentId);
     boolean existsByEquipmentIdAndRepairStatusNot(UUID equipmentId, FaultRepairStatus status);
 }

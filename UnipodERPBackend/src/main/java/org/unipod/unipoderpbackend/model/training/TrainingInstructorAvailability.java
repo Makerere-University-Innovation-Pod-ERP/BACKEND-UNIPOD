@@ -70,6 +70,21 @@ public class TrainingInstructorAvailability {
         this.active = true;
     }
 
+    public void update(
+            String facilitator,
+            DayOfWeek dayOfWeek,
+            LocalTime startsAt,
+            LocalTime endsAt,
+            LocalDate effectiveFrom,
+            LocalDate effectiveTo) {
+        this.facilitator = facilitator.strip();
+        this.dayOfWeek = dayOfWeek;
+        this.startsAt = startsAt;
+        this.endsAt = endsAt;
+        this.effectiveFrom = effectiveFrom;
+        this.effectiveTo = effectiveTo;
+    }
+
     public UUID getId() { return id; }
     public UUID getDepartmentId() { return departmentId; }
     public String getFacilitator() { return facilitator; }

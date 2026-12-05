@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -186,6 +188,69 @@ class TrainingSessionCreateApiIntegrationTest {
         mockMvc.perform(get("/operations/training/sessions/{id}", id).with(administrator("readback@test.local")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Welding safety"));
+    }
+
+    @Test
+    void updatesAndDeletesASessionThatHasNoParticipants() throws Exception {
+        String response = mockMvc.perform(post("/operations/training/sessions")
+                        .with(administrator("edit@test.local"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(FULL_BODY)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID id = UUID.fromString(objectMapper.readTree(response).get("id").asString());
+
+        mockMvc.perform(put("/operations/training/sessions/{id}", id).with(administrator("edit@test.local"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body("""
+                                {"title": "Updated safety", "facilitator": "Eng. Edited",
+                                 "date": "START", "endsAt": "END", "capacity": 20,
+                                 "venue": "Workshop 2", "description": "New notes",
+                                 "fee": 60000, "safetyCourse": false, "publish": false}
+                                """)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Updated safety"))
+                .andExpect(jsonPath("$.facilitator").value("Eng. Edited"))
+                .andExpect(jsonPath("$.capacity").value(20))
+                .andExpect(jsonPath("$.fee").value(60000))
+                .andExpect(jsonPath("$.published").value(false));
+
+        mockMvc.perform(delete("/operations/training/sessions/{id}", id)
+                        .with(administrator("edit@test.local")))
+                .andExpect(status().isNoContent());
+        assertEquals(0, jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM training_sessions WHERE id = ?", Integer.class, id));
+        List<String> actions = auditRows(id).stream().map(row -> (String) row.get("action")).toList();
+        assertEquals(3, actions.size());
+        assertTrue(actions.containsAll(List.of(
+                "training.session.created", "training.session.updated", "training.session.deleted")), actions.toString());
+    }
+
+    @Test
+    void everyRoleWithoutManageAccessCannotUpdateOrDelete() throws Exception {
+        String response = mockMvc.perform(post("/operations/training/sessions")
+                        .with(administrator("guard@test.local"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body(FULL_BODY)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID id = UUID.fromString(objectMapper.readTree(response).get("id").asString());
+
+        String update = body("""
+                {"title": "Guarded", "facilitator": "Eng. Guard", "date": "START",
+                 "endsAt": "END", "capacity": 12, "venue": "Workshop 1"}
+                """);
+        for (String role : TrainingFixtures.NON_MANAGE_ROLES) {
+            mockMvc.perform(put("/operations/training/sessions/{id}", id)
+                            .with(user(role.toLowerCase() + "@test.local").roles(role))
+                            .contentType(MediaType.APPLICATION_JSON).content(update))
+                    .andExpect(status().isForbidden());
+            mockMvc.perform(delete("/operations/training/sessions/{id}", id)
+                            .with(user(role.toLowerCase() + "@test.local").roles(role)))
+                    .andExpect(status().isForbidden());
+        }
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM training_sessions WHERE id = ?", Integer.class, id));
     }
 
     @Test

@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.dto.training.CreateSessionRequest;
 import org.unipod.unipoderpbackend.dto.training.RegisterParticipantRequest;
 import org.unipod.unipoderpbackend.dto.training.SessionResponse;
+import org.unipod.unipoderpbackend.dto.training.UpdateSessionRequest;
 import org.unipod.unipoderpbackend.dto.finance.CreateInvoiceRequest;
 import org.unipod.unipoderpbackend.exception.training.InvalidTrainingException;
 import org.unipod.unipoderpbackend.exception.training.TrainingConflictException;
@@ -110,7 +111,8 @@ public class TrainingSessionService {
         }
         instructorAvailability.requireAvailable(
                 request.departmentId(), request.facilitator(), sessionStartsAt, sessionEndsAt);
-        Facility facility = requireAvailableFacility(request, actor);
+        Facility facility = requireAvailableFacility(
+                request.facilityId(), request.capacity(), sessionStartsAt, sessionEndsAt, actor, null);
         Instant now = clock.instant();
         TrainingSession session = new TrainingSession(
                 UUID.randomUUID(),
@@ -146,6 +148,101 @@ public class TrainingSessionService {
                 sessionSnapshot(session),
                 session.getDepartmentId()));
         return SessionResponse.from(session, List.of(), now, clock.getZone());
+    }
+
+    @Transactional
+    public SessionResponse update(UUID id, UpdateSessionRequest request, Actor actor) {
+        TrainingSession session = sessions.findByIdForUpdate(id)
+                .orElseThrow(TrainingNotFoundException::session);
+        requireMultimediaDepartment(actor, session.getDepartmentId());
+        Instant now = clock.instant();
+        if (session.hasEndedAt(now)) {
+            throw new TrainingConflictException("A finished session cannot be edited.");
+        }
+        Instant startsAt = request.date().toInstant();
+        Instant endsAt = request.endsAt() == null
+                ? startsAt.plus(TrainingSession.DEFAULT_DURATION)
+                : request.endsAt().toInstant();
+        Integer requestedFee = request.fee();
+        int fee = requestedFee == null ? session.getFee() : requestedFee;
+        int studentFee = request.studentFee() == null
+                ? (requestedFee == null ? session.getStudentFee() : fee)
+                : request.studentFee();
+        int publicFee = request.publicFee() == null
+                ? (requestedFee == null ? session.getPublicFee() : fee)
+                : request.publicFee();
+        boolean safetyCourse = request.safetyCourse() == null
+                ? session.isSafetyCourse() : request.safetyCourse();
+        long seatsHeld = participants.countSeats(id);
+        if (request.capacity() < seatsHeld) {
+            throw new TrainingConflictException(
+                    "Capacity cannot be lower than the " + seatsHeld + " seats already taken.");
+        }
+        if (seatsHeld > 0 && (fee != session.getFee() || studentFee != session.getStudentFee()
+                || publicFee != session.getPublicFee() || safetyCourse != session.isSafetyCourse())) {
+            throw new TrainingConflictException("Fees cannot change after participants have registered.");
+        }
+        lockInstructor(request.facilitator());
+        if (sessions.existsInstructorConflictExcluding(request.facilitator(), startsAt, endsAt, id)) {
+            throw new TrainingConflictException("The facilitator already has a training session at this time.");
+        }
+        instructorAvailability.requireAvailable(
+                session.getDepartmentId(), request.facilitator(), startsAt, endsAt);
+        UUID facilityId = request.facilityId() == null ? session.getFacilityId() : request.facilityId();
+        Facility facility = requireAvailableFacility(
+                facilityId, request.capacity(), startsAt, endsAt, actor, id);
+        Map<String, Object> before = sessionSnapshot(session);
+        session.updateDetails(
+                request.title(),
+                request.facilitator(),
+                startsAt,
+                endsAt,
+                request.capacity(),
+                facility == null ? request.venue() : facility.getName(),
+                request.description() == null ? session.getDescription() : request.description(),
+                fee,
+                studentFee,
+                publicFee,
+                request.track() == null ? session.getTrack() : request.track(),
+                request.modules() == null ? session.getModules() : request.modules(),
+                request.certificateTitle() == null ? session.getCertificateTitle() : request.certificateTitle(),
+                facilityId,
+                safetyCourse,
+                request.publish() == null ? session.isPublished() : request.publish(),
+                now);
+        sessions.saveAndFlush(session);
+        audit.log(new AuditEvent(
+                actor,
+                "training.session.updated",
+                SESSION_ENTITY,
+                session.getId(),
+                before,
+                sessionSnapshot(session),
+                session.getDepartmentId()));
+        return SessionResponse.from(
+                session, participants.findActiveBySessionIds(List.of(id)), now, clock.getZone());
+    }
+
+    @Transactional
+    public void delete(UUID id, Actor actor) {
+        TrainingSession session = sessions.findByIdForUpdate(id)
+                .orElseThrow(TrainingNotFoundException::session);
+        requireMultimediaDepartment(actor, session.getDepartmentId());
+        if (participants.existsBySessionId(id)) {
+            throw new TrainingConflictException(
+                    "This session has participant records and cannot be deleted. Cancel registrations instead.");
+        }
+        Map<String, Object> before = sessionSnapshot(session);
+        sessions.delete(session);
+        sessions.flush();
+        audit.log(new AuditEvent(
+                actor,
+                "training.session.deleted",
+                SESSION_ENTITY,
+                id,
+                before,
+                null,
+                session.getDepartmentId()));
     }
 
     /**
@@ -245,34 +342,39 @@ public class TrainingSessionService {
         }
     }
 
-    private Facility requireAvailableFacility(CreateSessionRequest request, Actor actor) {
-        if (request.facilityId() == null) {
+    private Facility requireAvailableFacility(
+            UUID facilityId,
+            int capacity,
+            Instant startsAt,
+            Instant endsAt,
+            Actor actor,
+            UUID excludeSessionId) {
+        if (facilityId == null) {
             if (actor.role() == ApiUserRole.MULTIMEDIA_OFFICER) {
                 throw new InvalidTrainingException("Choose a Multimedia facility for this training session.");
             }
             return null;
         }
-        Facility facility = facilities.findByIdForUpdate(request.facilityId())
+        Facility facility = facilities.findByIdForUpdate(facilityId)
                 .orElseThrow(() -> new InvalidTrainingException("Choose an existing facility."));
         if (facility.getStatus() == FacilityStatus.MAINTENANCE) {
             throw new TrainingConflictException("The selected facility is under maintenance.");
         }
-        if (request.capacity() > facility.getCapacity()) {
+        if (capacity > facility.getCapacity()) {
             throw new InvalidTrainingException("Session capacity cannot exceed the selected facility capacity.");
         }
         if (actor.role() == ApiUserRole.MULTIMEDIA_OFFICER
                 && !"MULTIMEDIA".equalsIgnoreCase(facility.getDepartment())) {
             throw new AccessDeniedException("The Multimedia Officer can only use Multimedia facilities.");
         }
-        Instant startsAt = request.date().toInstant();
-        Instant endsAt = request.endsAt() == null
-                ? startsAt.plus(TrainingSession.DEFAULT_DURATION)
-                : request.endsAt().toInstant();
         List<BookingStatus> blockingStatuses = List.of(
                 BookingStatus.PENDING, BookingStatus.APPROVED, BookingStatus.CHECKED_IN, BookingStatus.OUT);
+        boolean sessionConflict = excludeSessionId == null
+                ? sessions.existsFacilityConflict(facility.getId(), startsAt, endsAt)
+                : sessions.existsFacilityConflictExcluding(facility.getId(), startsAt, endsAt, excludeSessionId);
         if (bookings.existsConflict(facility.getId(), blockingStatuses, startsAt, endsAt)
                 || !timetable.findOverlapping(facility.getId(), startsAt, endsAt).isEmpty()
-                || sessions.existsFacilityConflict(facility.getId(), startsAt, endsAt)) {
+                || sessionConflict) {
             throw new TrainingConflictException(
                     "The selected facility already has a booking, class or training session at this time.");
         }

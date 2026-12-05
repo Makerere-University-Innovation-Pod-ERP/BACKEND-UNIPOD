@@ -191,6 +191,61 @@ public class TrainingSession {
         this.updatedAt = now;
     }
 
+    /**
+     * Changes the editable fields. The department never moves, and the caller has already checked that
+     * capacity still covers the seats taken and that the facility and facilitator are free.
+     */
+    public void updateDetails(
+            String title,
+            String facilitator,
+            Instant startsAt,
+            Instant endsAt,
+            int capacity,
+            String venue,
+            String description,
+            int fee,
+            int studentFee,
+            int publicFee,
+            TrainingTrack track,
+            String modules,
+            String certificateTitle,
+            UUID facilityId,
+            boolean safetyCourse,
+            boolean published,
+            Instant now) {
+        if (startsAt == null) {
+            throw new InvalidTrainingException("A session needs a start time.");
+        }
+        Instant end = endsAt == null ? startsAt.plus(DEFAULT_DURATION) : endsAt;
+        if (!end.isAfter(startsAt)) {
+            throw new InvalidTrainingException("A session must end after it starts.");
+        }
+        if (capacity <= 0) {
+            throw new InvalidTrainingException("Capacity must be at least 1.");
+        }
+        if (fee < 0 || studentFee < 0 || publicFee < 0) {
+            throw new InvalidTrainingException("The fee cannot be negative.");
+        }
+        this.title = required(title, "title");
+        this.facilitator = required(facilitator, "facilitator");
+        this.venue = required(venue, "venue");
+        this.description = description == null ? "" : description.strip();
+        this.startsAt = startsAt;
+        this.endsAt = end;
+        this.capacity = capacity;
+        this.fee = fee;
+        this.studentFee = studentFee;
+        this.publicFee = publicFee;
+        this.track = track == null ? TrainingTrack.OTHER : track;
+        this.modules = modules == null ? "" : modules.strip();
+        this.certificateTitle = certificateTitle == null || certificateTitle.isBlank()
+                ? null : certificateTitle.strip();
+        this.facilityId = facilityId;
+        this.safetyCourse = safetyCourse;
+        this.published = published;
+        this.updatedAt = now;
+    }
+
     // Independent of the publish flag: a draft whose time has passed is just as over as a published one.
     public boolean hasEndedAt(Instant now) {
         return !now.isBefore(endsAt);

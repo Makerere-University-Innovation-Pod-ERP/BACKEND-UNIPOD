@@ -6,12 +6,14 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.dto.training.CreateInstructorAvailabilityRequest;
 import org.unipod.unipoderpbackend.dto.training.InstructorAvailabilityResponse;
+import org.unipod.unipoderpbackend.dto.training.UpdateInstructorAvailabilityRequest;
 import org.unipod.unipoderpbackend.exception.training.InvalidTrainingException;
 import org.unipod.unipoderpbackend.exception.training.TrainingConflictException;
 import org.unipod.unipoderpbackend.exception.training.TrainingNotFoundException;
@@ -96,6 +98,60 @@ public class TrainingInstructorAvailabilityService {
                         "endsAt", created.getEndsAt().toString()),
                 departmentId));
         return InstructorAvailabilityResponse.from(created);
+    }
+
+    @Transactional
+    public InstructorAvailabilityResponse update(
+            UUID id, UpdateInstructorAvailabilityRequest request, Actor actor) {
+        UUID departmentId = multimediaDepartment(actor);
+        if (!request.endsAt().isAfter(request.startsAt())) {
+            throw new InvalidTrainingException("An instructor availability window must end after it starts.");
+        }
+        if (request.effectiveTo() != null && request.effectiveTo().isBefore(request.effectiveFrom())) {
+            throw new InvalidTrainingException("The availability end date cannot be before its start date.");
+        }
+        TrainingInstructorAvailability existing = availability.findById(id)
+                .filter(item -> item.getDepartmentId().equals(departmentId))
+                .orElseThrow(TrainingNotFoundException::instructorAvailability);
+        String facilitator = request.facilitator().strip();
+        lockAvailability(departmentId, facilitator, request.dayOfWeek());
+        boolean overlaps = availability
+                .findByDepartmentIdAndFacilitatorIgnoreCaseAndActiveTrue(departmentId, facilitator)
+                .stream()
+                .filter(item -> !item.getId().equals(id))
+                .filter(item -> item.getDayOfWeek() == request.dayOfWeek())
+                .filter(item -> dateRangesOverlap(
+                        item.getEffectiveFrom(), item.getEffectiveTo(),
+                        request.effectiveFrom(), request.effectiveTo()))
+                .anyMatch(item -> request.startsAt().isBefore(item.getEndsAt())
+                        && request.endsAt().isAfter(item.getStartsAt()));
+        if (overlaps) {
+            throw new InvalidTrainingException("This instructor already has an overlapping recurring availability window.");
+        }
+        Map<String, Object> before = Map.of(
+                "dayOfWeek", existing.getDayOfWeek().name(),
+                "startsAt", existing.getStartsAt().toString(),
+                "endsAt", existing.getEndsAt().toString());
+        existing.update(
+                facilitator,
+                request.dayOfWeek(),
+                request.startsAt(),
+                request.endsAt(),
+                request.effectiveFrom(),
+                request.effectiveTo());
+        availability.saveAndFlush(existing);
+        audit.log(new AuditEvent(
+                actor,
+                "training.instructor_availability.updated",
+                "training_instructor_availability",
+                existing.getId(),
+                before,
+                Map.of(
+                        "dayOfWeek", existing.getDayOfWeek().name(),
+                        "startsAt", existing.getStartsAt().toString(),
+                        "endsAt", existing.getEndsAt().toString()),
+                departmentId));
+        return InstructorAvailabilityResponse.from(existing);
     }
 
     @Transactional

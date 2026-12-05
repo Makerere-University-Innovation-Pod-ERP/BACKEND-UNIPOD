@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.dto.equipment.CreateEquipmentRequest;
 import org.unipod.unipoderpbackend.dto.equipment.EquipmentFaultResponse;
 import org.unipod.unipoderpbackend.dto.equipment.UpdateEquipmentRepairRequest;
+import org.unipod.unipoderpbackend.dto.equipment.UpdateEquipmentRequest;
 import org.unipod.unipoderpbackend.exception.equipment.EquipmentConflictException;
 import org.unipod.unipoderpbackend.exception.equipment.EquipmentNotFoundException;
 import org.unipod.unipoderpbackend.model.audit.AuditEvent;
@@ -23,6 +24,7 @@ import org.unipod.unipoderpbackend.model.equipment.FaultRepairStatus;
 import org.unipod.unipoderpbackend.model.notification.NotificationType;
 import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.repository.equipment.EquipmentItemRepository;
+import org.unipod.unipoderpbackend.repository.equipment.EquipmentLoanRepository;
 import org.unipod.unipoderpbackend.repository.equipment.FaultReportRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditService;
 import org.unipod.unipoderpbackend.service.operations.ConstraintViolations;
@@ -35,6 +37,7 @@ public class EquipmentService {
     static final String ENTITY = "equipment_item";
 
     private final EquipmentItemRepository equipment;
+    private final EquipmentLoanRepository loans;
     private final FaultReportRepository reports;
     private final DepartmentAccess access;
     private final AuditService audit;
@@ -42,9 +45,11 @@ public class EquipmentService {
     private final Clock clock;
     private final EntityManager entityManager;
 
-    public EquipmentService(EquipmentItemRepository equipment, FaultReportRepository reports, DepartmentAccess access,
-                            AuditService audit, ManagerNotifier notifier, Clock clock, EntityManager entityManager) {
+    public EquipmentService(EquipmentItemRepository equipment, EquipmentLoanRepository loans,
+                            FaultReportRepository reports, DepartmentAccess access, AuditService audit,
+                            ManagerNotifier notifier, Clock clock, EntityManager entityManager) {
         this.equipment = equipment;
+        this.loans = loans;
         this.reports = reports;
         this.access = access;
         this.audit = audit;
@@ -56,6 +61,55 @@ public class EquipmentService {
     @Transactional(readOnly = true)
     public List<EquipmentItem> list(DepartmentCode department) {
         return equipment.findByDepartmentOrdered(department);
+    }
+
+    @Transactional(readOnly = true)
+    public EquipmentItem get(DepartmentCode department, UUID equipmentId) {
+        return equipment.findById(equipmentId)
+                .filter(item -> item.getDepartment() == department)
+                .orElseThrow(EquipmentNotFoundException::equipment);
+    }
+
+    @Transactional
+    public EquipmentItem update(
+            Actor actor, DepartmentCode department, UUID equipmentId, UpdateEquipmentRequest request) {
+        access.require(actor, department);
+        EquipmentItem item = lockInDepartment(equipmentId, department);
+        if (equipment.existsByAssetTagIgnoringCaseAndIdNot(request.assetTag().trim(), equipmentId)) {
+            throw tagTaken();
+        }
+        EquipmentAuditSnapshot before = EquipmentAuditSnapshot.of(item);
+        item.updateDetails(request.name(), request.category(), request.assetTag(), request.totalQuantity(),
+                request.location(), request.note(), clock.instant());
+        try {
+            equipment.saveAndFlush(item);
+        } catch (DataIntegrityViolationException raced) {
+            if (ConstraintViolations.named(raced, "uq_equipment_items_asset_tag")) {
+                throw tagTaken();
+            }
+            throw raced;
+        }
+        audit.log(AuditEvent.changed(actor, "equipment.updated", ENTITY, item.getId(), before,
+                EquipmentAuditSnapshot.of(item)));
+        return item;
+    }
+
+    @Transactional
+    public void delete(Actor actor, DepartmentCode department, UUID equipmentId) {
+        access.require(actor, department);
+        EquipmentItem item = lockInDepartment(equipmentId, department);
+        if (loans.existsByEquipmentId(equipmentId)) {
+            throw new EquipmentConflictException(
+                    "This equipment has loan history and cannot be deleted. Mark it faulty or under maintenance instead.");
+        }
+        if (reports.existsByEquipmentId(equipmentId)) {
+            throw new EquipmentConflictException(
+                    "This equipment has fault reports and cannot be deleted. Mark it under maintenance instead.");
+        }
+        EquipmentAuditSnapshot before = EquipmentAuditSnapshot.of(item);
+        equipment.delete(item);
+        equipment.flush();
+        audit.log(AuditEvent.changed(actor, "equipment.deleted", ENTITY, equipmentId, before, null));
     }
 
     @Transactional

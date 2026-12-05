@@ -6,6 +6,7 @@ import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -45,6 +46,12 @@ public class PriceListController {
         return priceList.list(currentActor.from(authentication), departmentId, status);
     }
 
+    @GetMapping("/{id}")
+    @PreAuthorize("isAuthenticated()")
+    public PriceListItemResponse get(@PathVariable UUID id, Authentication authentication) {
+        return priceList.get(currentActor.from(authentication), id);
+    }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("isAuthenticated()")
@@ -71,5 +78,12 @@ public class PriceListController {
             Authentication authentication
     ) {
         return priceList.update(currentActor.from(authentication), id, request);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("isAuthenticated()")
+    public void retire(@PathVariable UUID id, Authentication authentication) {
+        priceList.retire(currentActor.from(authentication), id);
     }
 }

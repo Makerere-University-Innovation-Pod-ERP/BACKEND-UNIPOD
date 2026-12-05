@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.unipod.unipoderpbackend.exception.operations.OperationsConflictException;
 
 @Entity
 @Table(name = "media_contracts")
@@ -58,6 +59,32 @@ public class MediaContract {
         this.createdBy = createdBy; this.createdAt = now; this.updatedAt = now;
     }
     public void setInvoiceIds(String invoiceIds, Instant now) { this.invoiceIds = invoiceIds == null ? "[]" : invoiceIds; this.updatedAt = now; }
+    public void assertEditable() {
+        if (!"DRAFT".equals(status)) {
+            throw new OperationsConflictException(
+                    "CONTRACT_NOT_EDITABLE", "Only a draft media contract can be changed.");
+        }
+        if (!"[]".equals(invoiceIds == null ? "[]" : invoiceIds.trim())) {
+            throw new OperationsConflictException(
+                    "CONTRACT_HAS_INVOICES",
+                    "A media contract with generated invoices cannot be changed. Cancel it and create a new one.");
+        }
+    }
+    public void updateDetails(String client, String eventName, LocalDate eventDate, String venue, long agreedPrice,
+                              String currency, String milestonePaymentDates, UUID signedContractDocId,
+                              String assignedStaff, Instant now) {
+        assertEditable();
+        this.client = client.strip();
+        this.eventName = eventName.strip();
+        this.eventDate = eventDate;
+        this.venue = venue == null || venue.isBlank() ? null : venue.strip();
+        this.agreedPrice = agreedPrice;
+        this.currency = currency == null || currency.isBlank() ? "UGX" : currency.strip().toUpperCase(java.util.Locale.ROOT);
+        this.milestonePaymentDates = milestonePaymentDates == null ? "[]" : milestonePaymentDates;
+        this.signedContractDocId = signedContractDocId;
+        this.assignedStaff = assignedStaff == null ? "[]" : assignedStaff;
+        this.updatedAt = now;
+    }
     public void transitionTo(MediaContractStatus target, UUID signedContractDocId, Instant now) {
         boolean valid = switch (status) {
             case "DRAFT" -> target == MediaContractStatus.SIGNED || target == MediaContractStatus.CANCELLED;

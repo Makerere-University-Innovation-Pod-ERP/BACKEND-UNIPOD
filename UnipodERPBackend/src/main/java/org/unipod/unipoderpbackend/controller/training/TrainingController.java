@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -26,6 +27,7 @@ import org.unipod.unipoderpbackend.dto.training.RegisterParticipantRequest;
 import org.unipod.unipoderpbackend.dto.training.SessionResponse;
 import org.unipod.unipoderpbackend.dto.training.TrainingOverviewResponse;
 import org.unipod.unipoderpbackend.dto.training.UpdateFollowUpRequest;
+import org.unipod.unipoderpbackend.dto.training.UpdateSessionRequest;
 import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
 import org.unipod.unipoderpbackend.model.authorization.Actor;
 import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
@@ -99,6 +101,20 @@ public class TrainingController {
         return sessions.create(request, currentActor.from(authentication));
     }
 
+    @PutMapping("/sessions/{id}")
+    @PreAuthorize(MANAGE_ROLES)
+    public SessionResponse updateSession(
+            @PathVariable UUID id, @Valid @RequestBody UpdateSessionRequest request, Authentication authentication) {
+        return sessions.update(id, request, currentActor.from(authentication));
+    }
+
+    @DeleteMapping("/sessions/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize(MANAGE_ROLES)
+    public void deleteSession(@PathVariable UUID id, Authentication authentication) {
+        sessions.delete(id, currentActor.from(authentication));
+    }
+
     @PostMapping("/sessions/{id}/participants")
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize(MANAGE_ROLES)
@@ -158,5 +174,12 @@ public class TrainingController {
     public FollowUpResponse updateFollowUp(
             @PathVariable UUID id, @Valid @RequestBody UpdateFollowUpRequest request, Authentication authentication) {
         return mentorship.update(id, request, currentActor.from(authentication));
+    }
+
+    @DeleteMapping("/mentorship/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize(MANAGE_ROLES)
+    public void deleteFollowUp(@PathVariable UUID id, Authentication authentication) {
+        mentorship.delete(id, currentActor.from(authentication));
     }
 }

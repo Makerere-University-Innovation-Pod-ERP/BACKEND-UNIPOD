@@ -13,6 +13,8 @@ import org.unipod.unipoderpbackend.model.equipment.EquipmentLoan;
 import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 
 public interface EquipmentLoanRepository extends JpaRepository<EquipmentLoan, UUID> {
+    boolean existsByEquipmentId(UUID equipmentId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select l from EquipmentLoan l where l.code = :code")
     Optional<EquipmentLoan> findByCodeForUpdate(@Param("code") String code);

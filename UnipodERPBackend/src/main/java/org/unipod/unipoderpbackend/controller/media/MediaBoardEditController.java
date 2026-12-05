@@ -2,11 +2,14 @@ package org.unipod.unipoderpbackend.controller.media;
 
 import jakarta.validation.Valid;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -43,5 +46,12 @@ public class MediaBoardEditController {
     public MediaBoardRequest updateDetails(
             @PathVariable UUID id, @Valid @RequestBody UpdateMediaDetailsRequest request, Authentication authentication) {
         return board.updateDetails(id, request, currentActor.from(authentication));
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize(MANAGE_ROLES)
+    public void cancel(@PathVariable UUID id, Authentication authentication) {
+        board.cancel(id, currentActor.from(authentication));
     }
 }

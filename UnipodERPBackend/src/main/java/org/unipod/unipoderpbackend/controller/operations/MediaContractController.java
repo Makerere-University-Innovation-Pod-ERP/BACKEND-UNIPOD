@@ -3,6 +3,7 @@ package org.unipod.unipoderpbackend.controller.operations;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.access.AccessDeniedException;
@@ -10,6 +11,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.unipod.unipoderpbackend.dto.operations.MediaContractRequest;
 import org.unipod.unipoderpbackend.dto.operations.MediaContractStatusRequest;
+import org.unipod.unipoderpbackend.dto.operations.UpdateMediaContractRequest;
 import org.unipod.unipoderpbackend.service.operations.MediaContractService;
 
 @RestController
@@ -21,6 +23,10 @@ public class MediaContractController {
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','FINANCE_OFFICER','MULTIMEDIA_OFFICER')")
     public List<Map<String,Object>> list() { return contracts.list(); }
+
+    @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','FINANCE_OFFICER','MULTIMEDIA_OFFICER')")
+    public Map<String,Object> get(@PathVariable UUID id) { return contracts.get(id); }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
@@ -35,10 +41,24 @@ public class MediaContractController {
         return contracts.create(request, auth.getName());
     }
 
+    @PutMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','MULTIMEDIA_OFFICER')")
+    public Map<String,Object> update(
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateMediaContractRequest request,
+            Authentication auth) {
+        return contracts.update(id, request, auth.getName());
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','MULTIMEDIA_OFFICER')")
+    public void delete(@PathVariable UUID id, Authentication auth) { contracts.delete(id, auth.getName()); }
+
     @PatchMapping("/{id}/status")
     @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','MULTIMEDIA_OFFICER')")
     public Map<String,Object> transition(
-            @PathVariable java.util.UUID id,
+            @PathVariable UUID id,
             @Valid @RequestBody MediaContractStatusRequest request,
             Authentication auth) {
         return contracts.transition(id, request, auth.getName());

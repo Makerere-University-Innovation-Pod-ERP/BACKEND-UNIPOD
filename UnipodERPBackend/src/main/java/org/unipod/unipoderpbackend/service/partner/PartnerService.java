@@ -29,6 +29,7 @@ public class PartnerService {
     private static final String CREATED = "partner.created";
     private static final String UPDATED = "partner.updated";
     private static final String MOU_RENEWED = "partner.mou_renewed";
+    private static final String DELETED = "partner.deleted";
 
     private final PartnerRepository partners;
     private final PartnerStatusPolicy statusPolicy;
@@ -117,6 +118,15 @@ public class PartnerService {
         }
         auditChange(actor, MOU_RENEWED, partner, before, personalBefore);
         return toResponse(partner);
+    }
+
+    @Transactional
+    public void delete(Actor actor, UUID id) {
+        Partner partner = partners.findById(id).orElseThrow(PartnerNotFoundException::new);
+        PartnerAuditSnapshot before = PartnerAuditSnapshot.of(partner, false, false);
+        partners.delete(partner);
+        partners.flush();
+        audit.log(AuditEvent.changed(actor, DELETED, ENTITY_TYPE, id, before, null));
     }
 
     @Transactional(readOnly = true)

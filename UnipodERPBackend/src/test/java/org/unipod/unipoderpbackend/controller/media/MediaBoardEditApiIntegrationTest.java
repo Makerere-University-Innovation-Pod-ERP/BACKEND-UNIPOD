@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -357,7 +358,77 @@ class MediaBoardEditApiIntegrationTest {
         }
     }
 
+    // ----- cancel
+
+    @Test
+    void cancelsAnOpenRequestAndAuditsIt() throws Exception {
+        UUID id = MediaBoardTestData.request(jdbcTemplate, "Cancel me", "IN_PRODUCTION", NOW);
+
+        mockMvc.perform(cancel(id, admin())).andExpect(status().isNoContent());
+
+        assertEquals("CANCELLED", jdbcTemplate.queryForObject(
+                "SELECT status FROM media_requests WHERE id = ?", String.class, id));
+        List<Map<String, Object>> lines = AuditTestSupport.lines(entityManager, jdbcTemplate, id);
+        assertEquals(1, lines.size());
+        assertEquals("media_request.cancelled", lines.get(0).get("action"));
+        assertEquals("IN_PRODUCTION",
+                ZodShape.parse((String) lines.get(0).get("before_value")).get("status").asString());
+        assertEquals("CANCELLED",
+                ZodShape.parse((String) lines.get(0).get("after_value")).get("status").asString());
+    }
+
+    @Test
+    void cancellingAnAlreadyCancelledRequestIsANoOp() throws Exception {
+        UUID id = MediaBoardTestData.request(jdbcTemplate, "Already cancelled", "CANCELLED", NOW);
+
+        mockMvc.perform(cancel(id, admin())).andExpect(status().isNoContent());
+
+        assertEquals(0, AuditTestSupport.lines(entityManager, jdbcTemplate, id).size());
+    }
+
+    @Test
+    void refusesToCancelDeliveredCompletedOrQuotedRequests() throws Exception {
+        for (String stored : new String[] {"DELIVERED", "COMPLETED"}) {
+            UUID id = MediaBoardTestData.request(jdbcTemplate, "Finished " + stored, stored, NOW);
+
+            mockMvc.perform(cancel(id, admin()))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.detail").value(
+                            "A delivered or completed request cannot be cancelled."));
+        }
+
+        UUID quoted = MediaBoardTestData.request(jdbcTemplate, "Quoted", "REQUESTED", NOW);
+        UUID invoice = OperationsTestData.invoice(
+                jdbcTemplate, "REQUEST", quoted.toString(), "owner@test.local", "WAITING_FOR_PROOF", NOW);
+        jdbcTemplate.update("UPDATE media_requests SET invoice_id = ? WHERE id = ?", invoice, quoted);
+
+        mockMvc.perform(cancel(quoted, admin()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(
+                        "A quoted request cannot be cancelled. Cancel or credit its invoice first."));
+        assertEquals("REQUESTED", jdbcTemplate.queryForObject(
+                "SELECT status FROM media_requests WHERE id = ?", String.class, quoted));
+    }
+
+    @Test
+    void onlyManagersMayCancelAndAnUnknownRequestIsNotFound() throws Exception {
+        UUID id = MediaBoardTestData.request(jdbcTemplate, "Guarded", "REQUESTED", NOW);
+
+        for (String role : MediaBoardTestData.NON_MANAGE_ROLES) {
+            mockMvc.perform(cancel(id, as(role))).andExpect(status().isForbidden());
+        }
+        mockMvc.perform(delete("/operations/media/requests/{id}", id)).andExpect(status().isUnauthorized());
+        mockMvc.perform(cancel(UUID.randomUUID(), admin())).andExpect(status().isNotFound());
+        assertEquals("REQUESTED", jdbcTemplate.queryForObject(
+                "SELECT status FROM media_requests WHERE id = ?", String.class, id));
+    }
+
     // ----- helpers
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder cancel(
+            UUID id, RequestPostProcessor who) {
+        return delete("/operations/media/requests/{id}", id).with(who);
+    }
 
     private JsonNode overview() throws Exception {
         return ZodShape.parse(mockMvc.perform(get("/operations/media/overview").with(admin()))

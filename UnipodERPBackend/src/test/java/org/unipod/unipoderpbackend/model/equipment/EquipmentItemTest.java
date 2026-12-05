@@ -157,6 +157,46 @@ class EquipmentItemTest {
     }
 
     @Test
+    void updatingDetailsKeepsUnitsOnLoanOut() {
+        EquipmentItem item = item(4);
+        item.reserve(2, NOW);
+
+        item.updateDetails("Camera", "Video", item.getAssetTag(), 3, "Store", "New note", LATER);
+
+        assertEquals(3, item.getTotalQuantity());
+        assertEquals(1, item.getAvailableQuantity());
+        assertEquals(EquipmentState.AVAILABLE, item.getState());
+        assertEquals("Camera", item.getName());
+        assertEquals("New note", item.getNote());
+        assertEquals(LATER, item.getUpdatedAt());
+    }
+
+    @Test
+    void updatingTheTotalBelowUnitsOnLoanIsAConflictAndChangesNothing() {
+        EquipmentItem item = item(4);
+        item.reserve(2, NOW);
+
+        assertThrows(EquipmentConflictException.class,
+                () -> item.updateDetails("Camera", "", item.getAssetTag(), 1, "", "", LATER));
+
+        assertEquals(4, item.getTotalQuantity());
+        assertEquals(2, item.getAvailableQuantity());
+        assertEquals(NOW, item.getUpdatedAt());
+    }
+
+    @Test
+    void updatingAFaultyItemKeepsItFaulty() {
+        EquipmentItem item = item(2);
+        item.reportFault("Ballast flickers", NOW);
+
+        item.updateDetails("Projector", "Display", item.getAssetTag(), 3, "Store", "", LATER);
+
+        assertEquals(EquipmentState.FAULTY, item.getState());
+        assertEquals(3, item.getTotalQuantity());
+        assertEquals(3, item.getAvailableQuantity());
+    }
+
+    @Test
     void quantityMustBePositive() {
         EquipmentItem item = item(2);
 

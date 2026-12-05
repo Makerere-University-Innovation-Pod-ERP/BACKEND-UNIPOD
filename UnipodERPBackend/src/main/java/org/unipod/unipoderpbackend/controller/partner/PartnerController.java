@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -73,6 +74,13 @@ public class PartnerController {
     public PartnerResponse update(
             @PathVariable UUID id, @Valid @RequestBody UpdatePartnerRequest request, Authentication authentication) {
         return partners.update(currentActor.from(authentication), id, request);
+    }
+
+    @DeleteMapping("/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize(MANAGE_ROLES)
+    public void delete(@PathVariable UUID id, Authentication authentication) {
+        partners.delete(currentActor.from(authentication), id);
     }
 
     @PutMapping("/{id}/mou")

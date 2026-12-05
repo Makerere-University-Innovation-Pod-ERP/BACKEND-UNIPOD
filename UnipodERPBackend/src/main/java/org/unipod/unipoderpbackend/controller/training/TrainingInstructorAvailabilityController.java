@@ -10,12 +10,14 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.unipod.unipoderpbackend.dto.training.CreateInstructorAvailabilityRequest;
 import org.unipod.unipoderpbackend.dto.training.InstructorAvailabilityResponse;
+import org.unipod.unipoderpbackend.dto.training.UpdateInstructorAvailabilityRequest;
 import org.unipod.unipoderpbackend.model.authorization.Actor;
 import org.unipod.unipoderpbackend.security.CurrentActor;
 import org.unipod.unipoderpbackend.service.training.TrainingInstructorAvailabilityService;
@@ -50,6 +52,15 @@ public class TrainingInstructorAvailabilityController {
             Authentication authentication) {
         Actor actor = currentActor.from(authentication);
         return availability.create(request, actor);
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize(MANAGE_ROLES)
+    public InstructorAvailabilityResponse update(
+            @PathVariable UUID id,
+            @Valid @RequestBody UpdateInstructorAvailabilityRequest request,
+            Authentication authentication) {
+        return availability.update(id, request, currentActor.from(authentication));
     }
 
     @DeleteMapping("/{id}")

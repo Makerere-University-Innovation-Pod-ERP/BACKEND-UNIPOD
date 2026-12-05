@@ -107,6 +107,25 @@ public class MediaRequest {
         }
     }
 
+    /**
+     * Cancels a request that is still on the board. A delivered or completed request is a record of work
+     * that happened and cannot be cancelled; an already cancelled request is left as it is.
+     *
+     * @return true when the status changed
+     */
+    public boolean cancel(Instant now) {
+        var shown = MediaBoardStatus.shown(status);
+        if (shown.isEmpty()) {
+            return false;
+        }
+        if (shown.get() == MediaBoardStatus.DELIVERED) {
+            throw new MediaConflictException("A delivered or completed request cannot be cancelled.");
+        }
+        this.status = "CANCELLED";
+        this.updatedAt = now;
+        return true;
+    }
+
     /** Sets the four board fields as given; a delivered, completed or cancelled request is closed to edits. */
     public void assign(UUID studioId, String assignee, Instant scheduledAt, String description, Instant now) {
         requireEditable();
