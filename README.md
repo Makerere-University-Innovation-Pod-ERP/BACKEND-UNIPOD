@@ -640,6 +640,12 @@ Configure the following environment variables in the deployment environment.
 | `WEBAUTHN_RP_ID` | Required on deployments: passkey relying-party ID (the frontend hostname, without scheme or port). The `local` profile defaults to `localhost`. |
 | `WEBAUTHN_ORIGINS` | Required on deployments: comma-separated exact frontend origins accepted for passkey ceremonies. The `local` profile defaults to `http://localhost:5173` and `http://localhost:3000`. |
 | `APP_PUBLIC_BASE_URL` | Frontend base URL used in password-setup links; defaults to `http://localhost:5173` until a public frontend is deployed. |
+| `DEPARTMENTS_BOOTSTRAP_ENABLED` | Ensures the fixed operations departments exist at startup; defaults to `true`. |
+| `MULTIMEDIA_DEPARTMENT_NAME` | Sector name for the Multimedia department; defaults to `Multimedia`. |
+| `MULTIMEDIA_NOTIFICATION_EMAIL` | Notification address for the Multimedia sector. Defaults to the `multimedia@unipod.test` placeholder and logs a warning until a real address is set. |
+| `MULTIMEDIA_FACILITY_NAME` | Bookable facility created for the Multimedia department; defaults to `Multimedia Studio`. |
+| `MULTIMEDIA_FACILITY_LOCATION` | Optional location for the Multimedia facility. |
+| `MULTIMEDIA_FACILITY_CAPACITY` | Capacity for the Multimedia facility; defaults to `10`. |
 | `JWT_ROLES_CLAIM` | JWT claim containing role names. Defaults to `roles`. |
 | `JWT_SUBJECT_CLAIM` | JWT claim used as the authenticated user identifier. Defaults to `sub`. |
 | `DOCUMENTS_ORGANISATION_NAME` | Name printed at the top of invoice, receipt and report PDFs. |
@@ -673,6 +679,15 @@ example, a workload IAM role or `AWS_ACCESS_KEY_ID` and
 them to the repository. Configure a real SMTP sender and S3 bucket before
 enabling those integrations; leaving S3 disabled keeps document bytes in
 Postgres and needs no additional configuration.
+
+At startup the backend makes sure the Multimedia operations department exists
+and switches it back on if it had been disabled; without it the multimedia
+training and booking screens answer `409 Conflict`. It creates the sector and
+one bookable facility the first time it runs, using the `MULTIMEDIA_*` values
+above. The check is idempotent, safe when several replicas start together, and
+does not run during tests. Set `MULTIMEDIA_NOTIFICATION_EMAIL` before go-live:
+the default placeholder only exists so a fresh local database works without
+hand-editing.
 
 ### JWT Role Mapping
 
