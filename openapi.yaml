@@ -15956,8 +15956,8 @@ components:
           type: boolean
           description: The caller may record the review decision (the same gate as `saveOutcome`).
         canDepartmentRespond:
-          type: boolean
-          description: The receiving department may respond to the forwarded case.
+            type: boolean
+            description: The caller belongs to the receiving department and the case is confirmed as a project awaiting that department's response.
         lock_reasons:
           type: object
           description: A reason for every capability that is false, keyed by the capability name.

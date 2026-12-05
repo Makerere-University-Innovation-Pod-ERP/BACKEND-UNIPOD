@@ -42,4 +42,27 @@ class SubmissionVisibilityTest {
 
         assertEquals("ALL", SubmissionVisibility.scope(authentication));
     }
+
+    @Test
+    void multimediaOfficerUsesSectorScopedVisibility() {
+        var authentication = new TestingAuthenticationToken(
+                "media-1",
+                "credentials",
+                "ROLE_MULTIMEDIA_OFFICER"
+        );
+
+        assertEquals("MULTIMEDIA_OFFICER", SubmissionVisibility.scope(authentication));
+    }
+
+    @Test
+    void reviewerAndMultimediaOfficerRolesUseUnionScope() {
+        var authentication = new TestingAuthenticationToken(
+                "media-reviewer-1",
+                "credentials",
+                "ROLE_REVIEWER",
+                "ROLE_MULTIMEDIA_OFFICER"
+        );
+
+        assertEquals("REVIEWER_OR_SECTOR_OFFICER", SubmissionVisibility.scope(authentication));
+    }
 }
