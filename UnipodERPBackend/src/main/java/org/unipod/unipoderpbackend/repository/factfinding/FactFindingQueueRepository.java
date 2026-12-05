@@ -1,9 +1,11 @@
 package org.unipod.unipoderpbackend.repository.factfinding;
 
+import java.time.Instant;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.unipod.unipoderpbackend.model.factfinding.FactFindingCheck;
 
 /**
@@ -35,4 +37,17 @@ public interface FactFindingQueueRepository extends JpaRepository<FactFindingChe
             """,
             countQuery = "select count(s) " + QUEUE_FROM_WHERE)
     Page<FactFindingQueueEntry> findQueue(Pageable pageable);
+
+    /**
+     * The queue's counters over all its rows, with the same from/where as {@link #findQueue}. Uses
+     * {@code count(...)} expressions, so an empty queue gives zeros rather than nulls.
+     */
+    @Query("""
+            select new org.unipod.unipoderpbackend.repository.factfinding.FactFindingQueueCounters(
+                count(s),
+                count(case when s.updatedAt >= :recentSince
+                                or (c.updatedAt is not null and c.updatedAt >= :recentSince)
+                           then 1 end))
+            """ + QUEUE_FROM_WHERE)
+    FactFindingQueueCounters countQueue(@Param("recentSince") Instant recentSince);
 }

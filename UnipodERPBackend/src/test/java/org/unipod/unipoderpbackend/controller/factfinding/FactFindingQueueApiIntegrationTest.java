@@ -328,7 +328,7 @@ class FactFindingQueueApiIntegrationTest {
 
         JsonNode response = json(queue(officer()).andExpect(status().isOk()).andReturn());
 
-        assertEquals(Set.of("rows"), new HashSet<>(response.propertyNames()));
+        assertEquals(Set.of("rows", "waitingForCheck", "updatedRecently"), new HashSet<>(response.propertyNames()));
         assertEquals(Set.of("items", "page", "size", "totalElements", "totalPages"),
                 new HashSet<>(response.get("rows").propertyNames()));
         JsonNode items = response.get("rows").get("items");
@@ -342,6 +342,103 @@ class FactFindingQueueApiIntegrationTest {
         }
         assertEquals(true, sawNullForwardedAt);
         assertEquals(withDate.getId().toString(), items.get(0).get("briefId").asString());
+    }
+
+    // ---- counters ----------------------------------------------------------------------------------
+    // No integration test replaces the Clock bean, so the 14-day window is exercised with dates seeded through
+    // native SQL relative to the database's now() (the app and the database run on the same machine clock).
+
+    @Test
+    void theResponseCarriesBothCountersForAMixedSet() throws Exception {
+        Submission recent = brief(SubmissionStage.FORWARDED, SubmissionCategory.GENERAL);
+        Submission old = brief(SubmissionStage.FORWARDED, SubmissionCategory.STUDENT);
+        Submission oldWithFreshDraft = brief(SubmissionStage.IN_FACT_FINDING, SubmissionCategory.GENERAL);
+        Submission oldWithOldDraft = brief(SubmissionStage.IN_FACT_FINDING, SubmissionCategory.GENERAL);
+        brief(SubmissionStage.FORWARDED, SubmissionCategory.SERVICE_REQUEST);
+        saveDraft(oldWithFreshDraft, Map.of("missingItems", "Budget"));
+        saveDraft(oldWithOldDraft, Map.of("missingItems", "Budget"));
+        updatedDaysAgo(recent, 3);
+        updatedDaysAgo(old, 30);
+        updatedDaysAgo(oldWithFreshDraft, 30);
+        updatedDaysAgo(oldWithOldDraft, 30);
+        checkUpdatedDaysAgo(oldWithOldDraft, 20);
+
+        queue(officer())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rows.totalElements").value(4))
+                .andExpect(jsonPath("$.waitingForCheck").value(4))
+                .andExpect(jsonPath("$.updatedRecently").value(2));
+    }
+
+    @Test
+    void theCountersAreTheSameOnEveryPageAndCoverAllRows() throws Exception {
+        for (int i = 0; i < 25; i++) {
+            Submission brief = brief(i % 2 == 0 ? SubmissionStage.FORWARDED : SubmissionStage.IN_FACT_FINDING,
+                    SubmissionCategory.GENERAL);
+            forwardedAt(brief, BASE.plusSeconds(100L * (25 - i)));
+            updatedDaysAgo(brief, i < 7 ? 1 : 40);
+        }
+        for (int page = 0; page < 3; page++) {
+            queue(officer(), Map.of("page", String.valueOf(page), "size", "10"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.rows.items", hasSize(page < 2 ? 10 : 5)))
+                    .andExpect(jsonPath("$.rows.totalElements").value(25))
+                    .andExpect(jsonPath("$.waitingForCheck").value(25))
+                    .andExpect(jsonPath("$.updatedRecently").value(7));
+        }
+    }
+
+    @Test
+    void anEmptyQueueHasBothCountersZero() throws Exception {
+        queue(officer())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.rows.totalElements").value(0))
+                .andExpect(jsonPath("$.waitingForCheck").value(0))
+                .andExpect(jsonPath("$.updatedRecently").value(0));
+    }
+
+    @Test
+    void completingDropsWaitingAndADraftOnAnOldBriefRaisesUpdatedRecently() throws Exception {
+        Submission toComplete = brief(SubmissionStage.IN_FACT_FINDING, SubmissionCategory.GENERAL);
+        Submission oldBrief = brief(SubmissionStage.FORWARDED, SubmissionCategory.GENERAL);
+        Map<String, Object> answers = new LinkedHashMap<>();
+        answers.put("titleClear", true);
+        answers.put("purposeClear", true);
+        answers.put("evidenceEnough", true);
+        answers.put("relevantToHub", true);
+        long version = saveDraft(toComplete, answers);
+        updatedDaysAgo(toComplete, 30);
+        checkUpdatedDaysAgo(toComplete, 30);
+        updatedDaysAgo(oldBrief, 30);
+        queue(officer())
+                .andExpect(jsonPath("$.waitingForCheck").value(2))
+                .andExpect(jsonPath("$.updatedRecently").value(0));
+
+        mockMvc.perform(json(post("/cases/{id}/fact-finding/complete", toComplete.getId()), Map.of("version", version))
+                        .with(officer()))
+                .andExpect(status().isOk());
+        queue(officer())
+                .andExpect(jsonPath("$.waitingForCheck").value(1))
+                .andExpect(jsonPath("$.updatedRecently").value(0));
+
+        saveDraft(oldBrief, Map.of("missingItems", "Budget"));
+        queue(officer())
+                .andExpect(jsonPath("$.waitingForCheck").value(1))
+                .andExpect(jsonPath("$.updatedRecently").value(1));
+    }
+
+    private void updatedDaysAgo(Submission brief, int days) {
+        entityManager.flush();
+        jdbcTemplate.update("UPDATE submissions SET updated_at = now() - make_interval(days => ?) WHERE id = ?",
+                days, brief.getId());
+        entityManager.clear();
+    }
+
+    private void checkUpdatedDaysAgo(Submission brief, int days) {
+        entityManager.flush();
+        jdbcTemplate.update("UPDATE fact_finding_checks SET updated_at = now() - make_interval(days => ?) "
+                + "WHERE brief_id = ?", days, brief.getId());
+        entityManager.clear();
     }
 
     // ---- helpers ---------------------------------------------------------------------------------

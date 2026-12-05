@@ -289,6 +289,106 @@ class FactFindingQueueRepositoryTest {
         assertEquals(2, small.getTotalPages());
     }
 
+    // ---- counters (countQueue) ---------------------------------------------------------------------
+    // The cutoff is passed in, so these boundaries are exact; NOW is a fixed instant, independent of the real clock.
+
+    private static final Instant NOW = Instant.parse("2026-12-05T12:00:00Z");
+    private static final Instant CUTOFF = NOW.minus(java.time.Duration.ofDays(14));
+
+    @Test
+    void anEmptyQueueCountsZerosNotNulls() {
+        assertEquals(new FactFindingQueueCounters(0, 0), counters());
+    }
+
+    @Test
+    void briefUpdatesAndCheckUpdatesBothCountAsRecent() {
+        brief(600, SubmissionStage.FORWARDED, SubmissionCategory.GENERAL);
+        brief(601, SubmissionStage.IN_FACT_FINDING, SubmissionCategory.GENERAL);
+        brief(602, SubmissionStage.IN_FACT_FINDING, SubmissionCategory.STUDENT);
+        FactFindingCheck draft = draft(602);
+        briefUpdatedAt(600, NOW.minus(java.time.Duration.ofDays(20)));
+        briefUpdatedAt(601, NOW.minus(java.time.Duration.ofDays(5)));
+        briefUpdatedAt(602, NOW.minus(java.time.Duration.ofDays(20)));
+        checkUpdatedAt(draft.getId(), NOW.minus(java.time.Duration.ofDays(2)));
+
+        assertEquals(new FactFindingQueueCounters(3, 2), counters());
+    }
+
+    @Test
+    void anUpdateExactlyAtTheCutoffCountsAndOneSecondBeforeDoesNot() {
+        brief(610, SubmissionStage.FORWARDED, SubmissionCategory.GENERAL);
+        brief(611, SubmissionStage.FORWARDED, SubmissionCategory.GENERAL);
+        brief(612, SubmissionStage.IN_FACT_FINDING, SubmissionCategory.GENERAL);
+        FactFindingCheck draft = draft(612);
+        briefUpdatedAt(610, CUTOFF);
+        briefUpdatedAt(611, CUTOFF.minusSeconds(1));
+        briefUpdatedAt(612, CUTOFF.minusSeconds(1));
+        checkUpdatedAt(draft.getId(), CUTOFF.minusSeconds(1));
+
+        assertEquals(new FactFindingQueueCounters(3, 1), counters());
+
+        checkUpdatedAt(draft.getId(), CUTOFF);
+        assertEquals(new FactFindingQueueCounters(3, 2), counters());
+    }
+
+    @Test
+    void briefsOutsideTheQueueAreNotCounted() {
+        anyStage(620, SubmissionStage.READY_FOR_REVIEW, SubmissionCategory.GENERAL);
+        anyStage(621, SubmissionStage.IN_REVIEW, SubmissionCategory.STUDENT);
+        anyStage(622, SubmissionStage.SUBMITTED, SubmissionCategory.GENERAL);
+        brief(623, SubmissionStage.FORWARDED, SubmissionCategory.SERVICE_REQUEST);
+        brief(624, SubmissionStage.IN_FACT_FINDING, SubmissionCategory.SERVICE_REQUEST);
+        completedCheck(620, FactFindingResult.READY_FOR_REVIEW);
+        for (long n = 620; n <= 624; n++) {
+            briefUpdatedAt(n, NOW.minus(java.time.Duration.ofDays(1)));
+        }
+        assertEquals(new FactFindingQueueCounters(0, 0), counters());
+
+        brief(625, SubmissionStage.FORWARDED, SubmissionCategory.GENERAL);
+        briefUpdatedAt(625, NOW.minus(java.time.Duration.ofDays(30)));
+        assertEquals(new FactFindingQueueCounters(1, 0), counters());
+    }
+
+    @Test
+    void theCountersEqualTheRowsAndTheRuleAcrossAllPages() {
+        for (int i = 0; i < 11; i++) {
+            long n = 700 + i;
+            brief(n, i % 2 == 0 ? SubmissionStage.FORWARDED : SubmissionStage.IN_FACT_FINDING,
+                    i % 3 == 0 ? SubmissionCategory.STUDENT : SubmissionCategory.GENERAL);
+            briefUpdatedAt(n, NOW.minus(java.time.Duration.ofDays(3L * i)));
+            if (i % 4 == 0) {
+                FactFindingCheck draft = draft(n);
+                checkUpdatedAt(draft.getId(), NOW.minus(java.time.Duration.ofDays(1)));
+            }
+        }
+        brief(800, SubmissionStage.FORWARDED, SubmissionCategory.SERVICE_REQUEST);
+        anyStage(801, SubmissionStage.CLOSED, SubmissionCategory.GENERAL);
+
+        entityManager.flush();
+        entityManager.clear();
+        long rows = 0;
+        long recent = 0;
+        for (int page = 0; ; page++) {
+            Page<FactFindingQueueEntry> current = repository.findQueue(PageRequest.of(page, 4));
+            for (FactFindingQueueEntry entry : current.getContent()) {
+                rows++;
+                boolean briefRecent = !entry.updatedAt().isBefore(CUTOFF);
+                boolean checkRecent = entry.checkUpdatedAt() != null && !entry.checkUpdatedAt().isBefore(CUTOFF);
+                if (briefRecent || checkRecent) {
+                    recent++;
+                }
+            }
+            if (!current.hasNext()) {
+                break;
+            }
+        }
+
+        assertEquals(11, rows);
+        assertEquals(new FactFindingQueueCounters(rows, recent), counters());
+        // Brief updates 0..30 days old: i = 0..4 are within 14 days (0, 3, 6, 9, 12), plus the drafts on i = 8.
+        assertEquals(new FactFindingQueueCounters(11, 6), counters());
+    }
+
     // ---- helpers ------------------------------------------------------------------------------
 
     private Page<FactFindingQueueEntry> queue(int size) {
@@ -377,6 +477,23 @@ class FactFindingQueueRepositoryTest {
         entityManager.flush();
         return SubmissionStage.valueOf(jdbcTemplate.queryForObject(
                 "SELECT stage FROM submissions WHERE id = ?", String.class, id(n)));
+    }
+
+    private FactFindingQueueCounters counters() {
+        entityManager.flush();
+        entityManager.clear();
+        return repository.countQueue(CUTOFF);
+    }
+
+    private void briefUpdatedAt(long n, Instant value) {
+        entityManager.flush();
+        jdbcTemplate.update("UPDATE submissions SET updated_at = ? WHERE id = ?", Timestamp.from(value), id(n));
+    }
+
+    private void checkUpdatedAt(Long checkId, Instant value) {
+        entityManager.flush();
+        jdbcTemplate.update("UPDATE fact_finding_checks SET updated_at = ? WHERE id = ?", Timestamp.from(value),
+                checkId);
     }
 
     private Sector sector() {
