@@ -2134,6 +2134,33 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+    delete:
+      tags:
+      - Submissions
+      operationId: deleteMyDraftSubmission
+      x-required-roles:
+      - SUBMITTER
+      summary: Delete an owned draft submission
+      description: |
+        Permanently deletes a submission only while it is a draft and only when
+        it belongs to the authenticated submitter. Submitted or later-stage
+        records cannot be deleted. Associated submission documents and stored
+        file objects are removed; the deletion itself remains in the audit log.
+      security:
+      - bearerAuth: []
+      parameters:
+      - $ref: '#/components/parameters/SubmissionId'
+      responses:
+        '204':
+          description: Draft deleted
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /me/capabilities:
     get:
       tags:

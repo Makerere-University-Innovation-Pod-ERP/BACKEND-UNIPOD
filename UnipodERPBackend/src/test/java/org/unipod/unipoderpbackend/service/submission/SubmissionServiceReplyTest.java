@@ -17,6 +17,8 @@ import org.unipod.unipoderpbackend.model.submission.SubmissionCategory;
 import org.unipod.unipoderpbackend.model.submission.DocumentStatus;
 import org.unipod.unipoderpbackend.model.submission.DocumentType;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
+import org.unipod.unipoderpbackend.exception.submission.SubmissionConflictException;
+import org.unipod.unipoderpbackend.exception.submission.SubmissionNotFoundException;
 import org.unipod.unipoderpbackend.repository.dashboard.PipelineMetricsRepository;
 import org.unipod.unipoderpbackend.repository.submission.CaseStageHistoryRepository;
 import org.unipod.unipoderpbackend.repository.submission.MissingItemRepository;
@@ -29,6 +31,7 @@ import org.unipod.unipoderpbackend.service.sector.SectorService;
 import org.unipod.unipoderpbackend.util.CaseCodeGenerator;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -47,6 +50,8 @@ class SubmissionServiceReplyTest {
     private final MissingItemRepository missingItems = mock(MissingItemRepository.class);
     private final NotificationOutbox outbox = mock(NotificationOutbox.class);
     private final RefinementRequestService refinements = mock(RefinementRequestService.class);
+    private final UploadedDocumentService uploadedDocuments = mock(UploadedDocumentService.class);
+    private final AuditTrail auditTrail = mock(AuditTrail.class);
     private final SubmissionService service = new SubmissionService(
             submissions,
             mock(SubmissionCodeAliasRepository.class),
@@ -59,7 +64,8 @@ class SubmissionServiceReplyTest {
             mock(SectorService.class),
             mock(ReceptionChecklistService.class),
             refinements,
-            mock(AuditTrail.class),
+            uploadedDocuments,
+            auditTrail,
             "reception@example.test",
             Clock.fixed(NOW, ZoneOffset.UTC),
             mock(ApplicationEventPublisher.class)
@@ -169,6 +175,55 @@ class SubmissionServiceReplyTest {
         assertEquals(DocumentType.PROJECT_BRIEF, savedDocument.getValue().getDocumentType());
         assertEquals(1, savedDocument.getValue().getVersion());
         verify(documents).flush();
+    }
+
+    @Test
+    void submitterCanDeleteTheirDraftAndItsUploadedDocumentsAreScheduledForCleanup() {
+        Submission submission = submission(SubmissionStage.DRAFT);
+        when(submissions.findByIdAndSubmitterIdForUpdate(CASE_ID, "owner"))
+                .thenReturn(Optional.of(submission));
+        when(documents.findAllBySubmissionIdOrderByCreatedAtAscIdAsc(CASE_ID)).thenReturn(List.of());
+
+        service.deleteDraftForSubmitter(CASE_ID, "owner");
+
+        verify(uploadedDocuments).deleteFilesAfterCommit(List.of());
+        verify(auditTrail).record(
+                eq("owner"),
+                eq("submission.draft_deleted"),
+                eq(CASE_ID),
+                any(),
+                eq(null)
+        );
+        verify(submissions).delete(submission);
+    }
+
+    @Test
+    void submitterCannotDeleteSubmittedSubmissions() {
+        Submission submission = submission(SubmissionStage.SUBMITTED);
+        when(submissions.findByIdAndSubmitterIdForUpdate(CASE_ID, "owner"))
+                .thenReturn(Optional.of(submission));
+
+        assertThrows(
+                SubmissionConflictException.class,
+                () -> service.deleteDraftForSubmitter(CASE_ID, "owner")
+        );
+
+        verify(uploadedDocuments, never()).deleteFilesAfterCommit(any());
+        verify(submissions, never()).delete(any(Submission.class));
+        verify(auditTrail, never()).record(anyString(), anyString(), eq(CASE_ID), any(), any());
+    }
+
+    @Test
+    void submitterCannotDeleteAnotherSubmittersSubmission() {
+        when(submissions.findByIdAndSubmitterIdForUpdate(CASE_ID, "other"))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                SubmissionNotFoundException.class,
+                () -> service.deleteDraftForSubmitter(CASE_ID, "other")
+        );
+
+        verify(submissions, never()).delete(any(Submission.class));
     }
 
     private static ReplySubmissionRequest reply(String note) {

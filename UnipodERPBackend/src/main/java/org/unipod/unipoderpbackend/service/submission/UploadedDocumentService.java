@@ -12,6 +12,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 import org.unipod.unipoderpbackend.dto.submission.DocumentResponse;
@@ -212,6 +214,30 @@ public class UploadedDocumentService {
                 .findByIdAndSubmissionId(documentId, submissionId)
                 .orElseThrow(StorageObjectNotFoundException::new));
         return new DownloadedDocument(document, storage.download(document.getFileReference()));
+    }
+
+    public void deleteFilesAfterCommit(List<SubmissionDocument> submissionDocuments) {
+        List<String> references = submissionDocuments.stream()
+                .map(SubmissionDocument::getFileReference)
+                .filter(reference -> reference != null && !reference.isBlank())
+                .toList();
+        if (references.isEmpty()) return;
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            throw new IllegalStateException("Submission document cleanup requires an active transaction.");
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status != TransactionSynchronization.STATUS_COMMITTED) return;
+                for (String reference : references) {
+                    try {
+                        storage.delete(reference);
+                    } catch (RuntimeException exception) {
+                        log.warn("Unable to clean up deleted submission document object {}", reference, exception);
+                    }
+                }
+            }
+        });
     }
 
     private static void requireDocumentStage(Submission submission, String actor, boolean submitter) {

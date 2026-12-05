@@ -109,6 +109,7 @@ public class SubmissionService {
     private final SectorService sectorsCatalog;
     private final ReceptionChecklistService receptionChecklists;
     private final RefinementRequestService refinementRequests;
+    private final UploadedDocumentService uploadedDocuments;
     private final AuditTrail auditTrail;
     private final String receptionEmail;
     private final Clock clock;
@@ -127,6 +128,7 @@ public class SubmissionService {
             SectorService sectorsCatalog,
             ReceptionChecklistService receptionChecklists,
             RefinementRequestService refinementRequests,
+            UploadedDocumentService uploadedDocuments,
             AuditTrail auditTrail,
             @Value("${notifications.reception.email:}")
             String receptionEmail,
@@ -144,6 +146,7 @@ public class SubmissionService {
         this.sectorsCatalog = sectorsCatalog;
         this.receptionChecklists = receptionChecklists;
         this.refinementRequests = refinementRequests;
+        this.uploadedDocuments = uploadedDocuments;
         this.auditTrail = auditTrail;
         this.receptionEmail = receptionEmail;
         this.clock = clock;
@@ -1063,6 +1066,25 @@ public class SubmissionService {
         List<MissingItem> openItems = missingItems
                 .findAllBySubmissionIdAndStatusOrderByRequestedAtAscIdAsc(id, MissingItemStatus.OPEN);
         return toSubmitterResponse(submission, openItems);
+    }
+
+    @Transactional
+    public void deleteDraftForSubmitter(UUID id, String submitterId) {
+        Submission submission = submissions.findByIdAndSubmitterIdForUpdate(id, submitterId)
+                .orElseThrow(() -> new SubmissionNotFoundException(id));
+        if (submission.getStage() != SubmissionStage.DRAFT) {
+            throw new SubmissionConflictException("Only a draft submission can be deleted.");
+        }
+
+        uploadedDocuments.deleteFilesAfterCommit(documents.findAllBySubmissionIdOrderByCreatedAtAscIdAsc(id));
+        auditTrail.record(
+                submitterId,
+                "submission.draft_deleted",
+                id,
+                AuditTrail.details("stage", SubmissionStage.DRAFT.name(), "title", submission.getTitle()),
+                null
+        );
+        submissions.delete(submission);
     }
 
     private Map<UUID, List<MissingItem>> openItemsBySubmission(List<Submission> submissions) {

@@ -54,6 +54,18 @@ public interface SubmissionRepository extends JpaRepository<Submission, UUID> {
     @EntityGraph(attributePaths = "responsibleSector")
     Optional<Submission> findByIdAndSubmitterId(UUID id, String submitterId);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select submission
+            from Submission submission
+            where submission.id = :id
+              and submission.submitterId = :submitterId
+            """)
+    Optional<Submission> findByIdAndSubmitterIdForUpdate(
+            @Param("id") UUID id,
+            @Param("submitterId") String submitterId
+    );
+
     boolean existsByProjectCode(String projectCode);
 
     long countBySubmitterId(String submitterId);

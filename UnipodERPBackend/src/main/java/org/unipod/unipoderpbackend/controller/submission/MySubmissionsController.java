@@ -8,10 +8,12 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import org.unipod.unipoderpbackend.dto.PageResponse;
@@ -54,6 +56,16 @@ public class MySubmissionsController {
             Authentication authentication
     ) {
         return submissions.forSubmitter(id, authentication.getName());
+    }
+
+    @DeleteMapping("/submissions/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasRole('SUBMITTER')")
+    public void deleteDraft(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
+        submissions.deleteDraftForSubmitter(id, authentication.getName());
     }
 
     @GetMapping("/capabilities")
