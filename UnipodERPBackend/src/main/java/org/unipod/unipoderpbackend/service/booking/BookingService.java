@@ -5,12 +5,14 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.dto.booking.BookingResponse;
@@ -23,15 +25,17 @@ import org.unipod.unipoderpbackend.model.booking.Booking;
 import org.unipod.unipoderpbackend.model.booking.BookingStatus;
 import org.unipod.unipoderpbackend.model.booking.Facility;
 import org.unipod.unipoderpbackend.model.booking.FacilityStatus;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.model.notification.NotificationEntityTypes;
 import org.unipod.unipoderpbackend.model.notification.NotificationEvent;
 import org.unipod.unipoderpbackend.model.notification.NotificationType;
 import org.unipod.unipoderpbackend.repository.booking.BookingRepository;
 import org.unipod.unipoderpbackend.repository.booking.FacilityRepository;
+import org.unipod.unipoderpbackend.repository.operations.DepartmentLookup;
+import org.unipod.unipoderpbackend.repository.operations.MachineBookingEligibilityRepository;
+import org.unipod.unipoderpbackend.repository.operations.TimetableBlockRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
 import org.unipod.unipoderpbackend.service.notification.NotificationService;
-import org.unipod.unipoderpbackend.repository.operations.TimetableBlockRepository;
-import org.unipod.unipoderpbackend.repository.operations.MachineBookingEligibilityRepository;
 
 @Service
 public class BookingService {
@@ -49,6 +53,7 @@ public class BookingService {
     private final AuditTrail auditTrail;
     private final TimetableBlockRepository timetable;
     private final MachineBookingEligibilityRepository eligibilities;
+    private final DepartmentLookup departments;
     private final Clock clock;
 
     public BookingService(
@@ -58,6 +63,7 @@ public class BookingService {
             AuditTrail auditTrail,
             TimetableBlockRepository timetable,
             MachineBookingEligibilityRepository eligibilities,
+            DepartmentLookup departments,
             Clock clock
     ) {
         this.bookings = bookings;
@@ -66,14 +72,32 @@ public class BookingService {
         this.auditTrail = auditTrail;
         this.timetable = timetable;
         this.eligibilities = eligibilities;
+        this.departments = departments;
         this.clock = clock;
     }
 
     @Transactional
     public BookingResponse create(CreateBookingRequest request, String actor) {
+        return create(request, actor, null);
+    }
+
+    @Transactional
+    public BookingResponse createForDepartment(
+            CreateBookingRequest request,
+            String actor,
+            DepartmentCode department
+    ) {
+        return create(request, actor, department);
+    }
+
+    private BookingResponse create(CreateBookingRequest request, String actor, DepartmentCode allowedDepartment) {
         validateTimes(request.startsAt(), request.endsAt());
         Facility facility = facilities.findByIdForUpdate(request.facilityId())
                 .orElseThrow(() -> new FacilityNotFoundException(request.facilityId()));
+        if (allowedDepartment != null
+                && !departments.isDepartmentName(allowedDepartment, facility.getDepartment())) {
+            throw new AccessDeniedException("The selected facility is outside your department.");
+        }
         if (facility.getStatus() == FacilityStatus.MAINTENANCE) {
             throw new BookingConflictException("The facility is under maintenance and cannot be booked.");
         }
@@ -185,6 +209,34 @@ public class BookingService {
                             from, to, pageable)
                     : bookings.findAllByStatusAndStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAtAscIdAsc(
                             status, from, to, pageable);
+        }
+        return page.map(BookingResponse::from);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<BookingResponse> allForFacilities(
+            BookingStatus status,
+            LocalDate date,
+            Pageable pageable,
+            Collection<UUID> facilityIds
+    ) {
+        if (facilityIds == null || facilityIds.isEmpty()) {
+            return Page.empty(pageable);
+        }
+        Page<Booking> page;
+        Instant from = date == null ? null : date.atStartOfDay(KAMPALA).toInstant();
+        Instant to = date == null ? null : date.plusDays(1).atStartOfDay(KAMPALA).toInstant();
+        if (from == null) {
+            page = status == null
+                    ? bookings.findAllByFacility_IdInOrderByStartsAtDescIdDesc(facilityIds, pageable)
+                    : bookings.findAllByFacility_IdInAndStatusOrderByStartsAtDescIdDesc(
+                            facilityIds, status, pageable);
+        } else {
+            page = status == null
+                    ? bookings.findAllByFacility_IdInAndStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAtAscIdAsc(
+                            facilityIds, from, to, pageable)
+                    : bookings.findAllByFacility_IdInAndStatusAndStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAtAscIdAsc(
+                            facilityIds, status, from, to, pageable);
         }
         return page.map(BookingResponse::from);
     }

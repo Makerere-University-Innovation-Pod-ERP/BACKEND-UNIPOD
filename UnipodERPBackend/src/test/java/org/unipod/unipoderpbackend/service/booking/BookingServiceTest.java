@@ -9,16 +9,19 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.security.access.AccessDeniedException;
 import org.unipod.unipoderpbackend.dto.booking.BookingResponse;
 import org.unipod.unipoderpbackend.dto.booking.CreateBookingRequest;
 import org.unipod.unipoderpbackend.exception.booking.BookingConflictException;
 import org.unipod.unipoderpbackend.model.booking.Booking;
 import org.unipod.unipoderpbackend.model.booking.Facility;
 import org.unipod.unipoderpbackend.model.booking.FacilityStatus;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.model.notification.NotificationEvent;
 import org.unipod.unipoderpbackend.model.notification.NotificationType;
 import org.unipod.unipoderpbackend.repository.booking.BookingRepository;
 import org.unipod.unipoderpbackend.repository.booking.FacilityRepository;
+import org.unipod.unipoderpbackend.repository.operations.DepartmentLookup;
 import org.unipod.unipoderpbackend.repository.operations.MachineBookingEligibilityRepository;
 import org.unipod.unipoderpbackend.repository.operations.TimetableBlockRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
@@ -42,6 +45,7 @@ class BookingServiceTest {
     private final FacilityRepository facilities = mock(FacilityRepository.class);
     private final MachineBookingEligibilityRepository eligibilities =
             mock(MachineBookingEligibilityRepository.class);
+    private final DepartmentLookup departments = mock(DepartmentLookup.class);
     private final TimetableBlockRepository timetable = mock(TimetableBlockRepository.class);
     private final NotificationService notificationService = mock(NotificationService.class);
     private final BookingService service = new BookingService(
@@ -51,6 +55,7 @@ class BookingServiceTest {
             mock(AuditTrail.class),
             timetable,
             eligibilities,
+            departments,
             Clock.fixed(NOW, ZoneOffset.UTC)
     );
 
@@ -62,6 +67,19 @@ class BookingServiceTest {
         assertThrows(BookingConflictException.class, () -> service.create(request(), REQUESTER));
 
         verify(eligibilities).existsByUserIdAndDepartmentIgnoreCase(REQUESTER, "CNC");
+        verify(bookings, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void departmentScopedCreateRejectsFacilitiesOutsideTheDepartment() {
+        Facility facility = facility("Textile workshop", "Textile", false);
+        when(facilities.findByIdForUpdate(FACILITY_ID)).thenReturn(Optional.of(facility));
+        when(departments.isDepartmentName(DepartmentCode.MULTIMEDIA, "Textile")).thenReturn(false);
+
+        assertThrows(AccessDeniedException.class, () ->
+                service.createForDepartment(request(), REQUESTER, DepartmentCode.MULTIMEDIA));
+
+        verify(bookings, never()).nextReferenceNumber();
         verify(bookings, never()).saveAndFlush(any(Booking.class));
     }
 
