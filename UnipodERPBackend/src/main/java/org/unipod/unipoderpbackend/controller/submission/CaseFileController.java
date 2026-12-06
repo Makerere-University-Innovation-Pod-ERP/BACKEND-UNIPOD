@@ -32,7 +32,7 @@ import org.unipod.unipoderpbackend.service.submission.SubmissionService;
 public class CaseFileController {
     private static final String CASE_READ_ROLES =
             "hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', "
-                    + "'REVIEWER', 'SECTOR_OFFICER', 'SUBMITTER')";
+                    + "'REVIEWER', 'SECTOR_OFFICER', 'SUBMITTER', 'TELECOMS_DOMAIN_OWNER')";
     private static final String CASE_WRITE_ROLES =
             "hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR')";
 

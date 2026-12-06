@@ -17,8 +17,12 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.dto.sector.SectorRequest;
+import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
+import org.unipod.unipoderpbackend.service.operations.DepartmentSectorNames;
 import org.unipod.unipoderpbackend.service.sector.SectorService;
 
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
@@ -453,6 +457,57 @@ class WaluubeApiIntegrationTest {
                         .value(org.hamcrest.Matchers.nullValue()))
                 .andExpect(jsonPath("$.waitingSince")
                         .value(org.hamcrest.Matchers.nullValue()));
+    }
+
+    @Test
+    void telecomsOwnerSeesOnlyTelecomsForwardedBriefsAndHasReadOnlyCaseAccess() throws Exception {
+        String suffix = UUID.randomUUID().toString();
+        var receptionist = user("reception-telecoms-" + suffix).roles("RECEPTIONIST");
+        var telecomsOwner = user("telecoms-owner-" + suffix).roles("TELECOMS_DOMAIN_OWNER");
+        UUID telecomsSectorId = sectors.activeSectors().stream()
+                .filter(sector -> DepartmentSectorNames.codeOf(sector.name())
+                        .filter(code -> code == DepartmentCode.TELECOMS)
+                        .isPresent())
+                .map(sector -> sector.id())
+                .findFirst()
+                .orElseGet(() -> sectors.create(new SectorRequest(
+                        "Telecoms",
+                        "telecoms-" + suffix + "@example.invalid",
+                        true
+                )).id());
+        var otherSector = sectors.create(new SectorRequest(
+                "Other visibility sector " + suffix,
+                "other-sector-" + suffix + "@example.invalid",
+                true
+        ));
+
+        String telecomsBriefId = createForwardedSubmission(
+                "Telecoms forwarded brief " + suffix,
+                receptionist,
+                telecomsSectorId
+        );
+        String otherBriefId = createForwardedSubmission(
+                "Other department forwarded brief " + suffix,
+                receptionist,
+                otherSector.id()
+        );
+
+        mockMvc.perform(get("/submissions")
+                        .param("stage", "FORWARDED")
+                        .param("size", "100")
+                        .with(telecomsOwner))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[*].id", hasItem(telecomsBriefId)))
+                .andExpect(jsonPath("$.items[*].id", not(hasItem(otherBriefId))));
+        mockMvc.perform(get("/cases/{id}", telecomsBriefId).with(telecomsOwner))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/cases/{id}", otherBriefId).with(telecomsOwner))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/cases/{id}/transitions", telecomsBriefId)
+                        .with(telecomsOwner)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isForbidden());
     }
 
     @Test
@@ -1674,6 +1729,42 @@ class WaluubeApiIntegrationTest {
         mockMvc.perform(post("/submissions/{id}/submit", id).with(submitterUser))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.stage").value("SUBMITTED"));
+    }
+
+    private String createForwardedSubmission(
+            String title,
+            RequestPostProcessor receptionist,
+            UUID sectorId
+    ) throws Exception {
+        String submitter = "submitter-" + UUID.randomUUID() + "@example.test";
+        String created = mockMvc.perform(post("/submissions")
+                        .with(receptionist)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "category": "general",
+                                  "title": "%s",
+                                  "purpose": "Verify scoped Telecoms visibility",
+                                  "problemAddressed": "Forwarded briefs must only be visible to their department",
+                                  "submitterId": "%s",
+                                  "acceptedRulesVersion": "2026-01"
+                                }
+                                """.formatted(title, submitter)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String id = idOf(created);
+        mockMvc.perform(post("/submissions/{id}/register", id).with(receptionist))
+                .andExpect(status().isOk());
+        completeReceptionChecklist(id, receptionist);
+        mockMvc.perform(post("/submissions/{id}/forward", id)
+                        .with(receptionist)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"sectorId\":\"" + sectorId + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stage").value("FORWARDED"));
+        return id;
     }
 
     private void completeReceptionChecklist(String id, RequestPostProcessor principal) throws Exception {

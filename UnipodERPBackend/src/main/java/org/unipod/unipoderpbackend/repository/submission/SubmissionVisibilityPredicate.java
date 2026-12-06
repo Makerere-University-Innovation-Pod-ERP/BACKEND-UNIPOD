@@ -23,6 +23,14 @@ final class SubmissionVisibilityPredicate {
                         where sectorMember.sectorId = submission.responsibleSectorId
                           and sectorMember.subject = :principal
                     ))
+                    or (:scope = 'TELECOMS' and exists (
+                        select sector.id from Sector sector
+                        where sector.id = submission.responsibleSectorId
+                          and lower(trim(sector.name)) in (
+                              'telecoms', 'telecom', 'telecommunications',
+                              'telecom lab', 'telecom-lab', 'telecom_lab'
+                          )
+                    ))
                 )
             )
             """;
