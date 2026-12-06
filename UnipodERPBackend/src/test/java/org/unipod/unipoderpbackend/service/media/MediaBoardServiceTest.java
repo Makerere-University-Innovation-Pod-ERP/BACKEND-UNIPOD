@@ -18,6 +18,7 @@ import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
 import org.unipod.unipoderpbackend.model.authorization.Actor;
 import org.unipod.unipoderpbackend.model.media.MediaBoardStatus;
 import org.unipod.unipoderpbackend.model.operations.MediaRequest;
+import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
 import org.unipod.unipoderpbackend.repository.operations.MediaRequestRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditService;
 import org.unipod.unipoderpbackend.service.notification.NotificationService;
@@ -31,9 +32,11 @@ class MediaBoardServiceTest {
     private final MediaPaymentStatusResolver paymentStatus = mock(MediaPaymentStatusResolver.class);
     private final DepartmentAccess access = mock(DepartmentAccess.class);
     private final AuditService audit = mock(AuditService.class);
+    private final ServiceRequestProgress progress = mock(ServiceRequestProgress.class);
     private final MediaBoardService service = new MediaBoardService(
             requests, access, audit,
-            mock(NotificationService.class), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC), paymentStatus);
+            mock(NotificationService.class), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC), paymentStatus,
+            progress, mock(org.unipod.unipoderpbackend.repository.operations.DepartmentLookup.class));
     private final Actor actor = new Actor("media@example.org", ApiUserRole.MULTIMEDIA_OFFICER, Set.of());
 
     @Test
@@ -121,6 +124,24 @@ class MediaBoardServiceTest {
         assertEquals("CANCELLED", request.getStatus());
         verify(requests, never()).saveAndFlush(any());
         verify(audit, never()).log(any());
+    }
+
+    @Test
+    void movesTheSubmissionAlongWithTheBoard() {
+        UUID briefId = UUID.randomUUID();
+        MediaRequest request = new MediaRequest(
+                REQUEST_ID, "MRQ-2026-000002", briefId, null, "owner@example.test", "Videography", NOW);
+        when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
+        when(paymentStatus.isConfirmed(request)).thenReturn(true);
+        when(paymentStatus.status(request)).thenReturn("FREE");
+
+        service.changeStatus(REQUEST_ID, MediaBoardStatus.SCHEDULED, actor);
+        service.changeStatus(REQUEST_ID, MediaBoardStatus.IN_PRODUCTION, actor);
+        service.changeStatus(REQUEST_ID, MediaBoardStatus.DELIVERED, actor);
+
+        verify(progress, org.mockito.Mockito.times(2))
+                .advance(briefId, SubmissionStage.IN_PROGRESS, actor.email());
+        verify(progress).advance(briefId, SubmissionStage.COMPLETED, actor.email());
     }
 
     private static MediaRequest request() {

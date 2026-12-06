@@ -24,12 +24,9 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
-import org.unipod.unipoderpbackend.model.factfinding.FactFindingCheck;
-import org.unipod.unipoderpbackend.model.factfinding.FactFindingResult;
 import org.unipod.unipoderpbackend.model.improvement.CaseRevision;
 import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
-import org.unipod.unipoderpbackend.repository.factfinding.FactFindingRepository;
 import org.unipod.unipoderpbackend.repository.improvement.CaseRevisionRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
 import tools.jackson.databind.JsonNode;
@@ -52,9 +49,6 @@ class RevisionIdReadApiIntegrationTest {
 
     @Autowired
     private SubmissionRepository submissions;
-
-    @Autowired
-    private FactFindingRepository factFinding;
 
     @Autowired
     private CaseRevisionRepository revisions;
@@ -129,9 +123,6 @@ class RevisionIdReadApiIntegrationTest {
     private Submission briefInReview() {
         Submission brief = submissions.saveAndFlush(ImprovementTestBriefs.ownedBy(OWNER, SubmissionStage.IN_REVIEW,
                 "CASE-RI-"));
-        FactFindingCheck check = new FactFindingCheck(brief.getId(), 1, "officer@example.test");
-        check.complete(FactFindingResult.READY_FOR_REVIEW, Instant.parse("2026-11-10T09:00:00Z"));
-        factFinding.saveAndFlush(check);
         return brief;
     }
 

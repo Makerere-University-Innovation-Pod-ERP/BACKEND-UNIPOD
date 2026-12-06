@@ -104,7 +104,7 @@ class AuthorizationServiceTest {
 
         assertTrue(service.check(actor("desk@unipod.ac.ug", ApiUserRole.RECEPTIONIST),
                 AuthorizationAction.CASE_EDIT, draft).allowed());
-        assertTrue(service.check(actor("ffo@unipod.ac.ug", ApiUserRole.FACT_FINDING_OFFICER),
+        assertTrue(service.check(actor("ffo@unipod.ac.ug", ApiUserRole.RECEPTIONIST),
                 AuthorizationAction.CASE_EDIT, draft).allowed());
     }
 

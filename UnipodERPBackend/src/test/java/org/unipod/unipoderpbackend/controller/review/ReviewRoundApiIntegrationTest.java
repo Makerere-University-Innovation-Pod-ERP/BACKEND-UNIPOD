@@ -38,13 +38,10 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.model.auth.ApiUser;
 import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
-import org.unipod.unipoderpbackend.model.factfinding.FactFindingCheck;
-import org.unipod.unipoderpbackend.model.factfinding.FactFindingResult;
 import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionCategory;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
 import org.unipod.unipoderpbackend.repository.auth.ApiUserRepository;
-import org.unipod.unipoderpbackend.repository.factfinding.FactFindingRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -66,9 +63,6 @@ class ReviewRoundApiIntegrationTest {
 
     @Autowired
     private SubmissionRepository submissions;
-
-    @Autowired
-    private FactFindingRepository factFinding;
 
     @Autowired
     private ApiUserRepository users;
@@ -356,7 +350,7 @@ class ReviewRoundApiIntegrationTest {
     // ---- 15-17: security, body, audit -----------------------------------------------------
 
     @ParameterizedTest
-    @ValueSource(strings = {"REVIEWER", "FACT_FINDING_OFFICER", "SUBMITTER", "RECEPTIONIST", "SECTOR_OFFICER",
+    @ValueSource(strings = {"REVIEWER", "SUBMITTER", "RECEPTIONIST", "SECTOR_OFFICER",
             "IP_LIAISON", "OBSERVER"})
     void otherRolesAreForbidden(String role) throws Exception {
         Submission brief = briefAfterImprovementCycle();
@@ -607,7 +601,7 @@ class ReviewRoundApiIntegrationTest {
         brief.register("CASE-RD-" + UUID.randomUUID().toString().substring(0, 8),
                 Instant.parse("2026-11-01T09:00:00Z"), "receptionist@example.test");
         Instant time = Instant.parse("2026-11-01T10:00:00Z");
-        for (SubmissionStage next : List.of(SubmissionStage.FORWARDED, SubmissionStage.IN_FACT_FINDING,
+        for (SubmissionStage next : List.of(SubmissionStage.FORWARDED,
                 SubmissionStage.READY_FOR_REVIEW, SubmissionStage.IN_REVIEW)) {
             brief.transitionTo(next, time);
             if (next == stage) {
@@ -615,9 +609,6 @@ class ReviewRoundApiIntegrationTest {
             }
         }
         Submission saved = submissions.saveAndFlush(brief);
-        FactFindingCheck check = new FactFindingCheck(saved.getId(), 1, "officer@example.test");
-        check.complete(FactFindingResult.READY_FOR_REVIEW, Instant.parse("2026-11-01T10:30:00Z"));
-        factFinding.saveAndFlush(check);
         return saved;
     }
 

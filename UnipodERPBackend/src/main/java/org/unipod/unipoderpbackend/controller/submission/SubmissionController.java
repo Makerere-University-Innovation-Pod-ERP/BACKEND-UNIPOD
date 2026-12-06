@@ -84,7 +84,7 @@ public class SubmissionController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'SUBMITTER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'SUBMITTER')")
     public SubmissionResponse create(
             @Valid @RequestBody CreateSubmissionRequest request,
             Authentication authentication
@@ -99,7 +99,7 @@ public class SubmissionController {
      */
     @PostMapping("/drafts")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'SUBMITTER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'SUBMITTER')")
     public SubmissionResponse createDraft(
             @Valid @RequestBody DraftSubmissionRequest request,
             Authentication authentication
@@ -112,7 +112,7 @@ public class SubmissionController {
      * Autosaves a draft. Returns 409 once the brief has left the DRAFT stage.
      */
     @PatchMapping("/drafts/{id}")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'SUBMITTER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'SUBMITTER')")
     public SubmissionResponse patchDraft(
             @PathVariable UUID id,
             @Valid @RequestBody DraftSubmissionRequest request,
@@ -129,7 +129,7 @@ public class SubmissionController {
      */
     @PostMapping("/walk-in")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST')")
     public WalkInSubmissionResponse walkIn(
             @Valid @RequestBody WalkInSubmissionRequest request,
             Authentication authentication
@@ -138,7 +138,7 @@ public class SubmissionController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'SUBMITTER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'SUBMITTER')")
     public SubmissionResponse updateDraft(
             @PathVariable UUID id,
             @Valid @RequestBody CreateSubmissionRequest request,
@@ -149,7 +149,7 @@ public class SubmissionController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'OBSERVER', 'SUBMITTER', 'REVIEWER', 'SECTOR_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'OBSERVER', 'SUBMITTER', 'REVIEWER', 'SECTOR_OFFICER')")
     public PageResponse<SubmissionResponse> all(
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size,
@@ -168,7 +168,7 @@ public class SubmissionController {
     }
 
     @GetMapping("/search")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'OBSERVER', 'SUBMITTER', 'REVIEWER', 'SECTOR_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'OBSERVER', 'SUBMITTER', 'REVIEWER', 'SECTOR_OFFICER')")
     public PageResponse<SubmissionResponse> search(
             @RequestParam @NotBlank String code,
             @RequestParam(defaultValue = "0") @Min(0) int page,
@@ -179,7 +179,7 @@ public class SubmissionController {
     }
 
     @GetMapping("/mine")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST')")
     public PageResponse<SubmissionResponse> mine(
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "25") @Min(1) @Max(100) int size,
@@ -189,19 +189,19 @@ public class SubmissionController {
     }
 
     @GetMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST')")
     public CaseFileResponse caseFile(@PathVariable UUID id) {
         return submissions.caseFile(id);
     }
 
     @PostMapping("/{id}/register")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST')")
     public SubmissionResponse register(@PathVariable UUID id, Authentication authentication) {
         return submissions.register(id, authentication.getName());
     }
 
     @PostMapping("/{id}/submit")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'SUBMITTER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'SUBMITTER')")
     public SubmissionResponse submit(@PathVariable UUID id, Authentication authentication) {
         return submissions.submit(
                 id,
@@ -215,7 +215,7 @@ public class SubmissionController {
      * locked until every applicable line is checked.
      */
     @PutMapping("/{id}/reception-check")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST')")
     public ReceptionCheckResponse receptionCheck(
             @PathVariable UUID id,
             @Valid @RequestBody ReceptionCheckLinesRequest request,
@@ -229,7 +229,7 @@ public class SubmissionController {
      * and a submitter-facing message.
      */
     @PostMapping("/{id}/request-info")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'REVIEWER', 'SECTOR_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'REVIEWER', 'SECTOR_OFFICER')")
     public SubmissionResponse requestInfo(
             @PathVariable UUID id,
             @Valid @RequestBody RequestInfoAliasRequest request,
@@ -244,7 +244,7 @@ public class SubmissionController {
      */
     @PostMapping("/{id}/remind")
     @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', "
-            + "'FACT_FINDING_OFFICER', 'REVIEWER', 'SECTOR_OFFICER')")
+            + "'REVIEWER', 'SECTOR_OFFICER')")
     public MissingItemsResponse remind(
             @PathVariable UUID id,
             @Valid @RequestBody(required = false) SendReminderRequest request,
@@ -294,7 +294,7 @@ public class SubmissionController {
      */
     @GetMapping("/{id}/confirmation")
     @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', "
-            + "'FACT_FINDING_OFFICER', 'SUBMITTER', 'REVIEWER', 'SECTOR_OFFICER')")
+            + "'SUBMITTER', 'REVIEWER', 'SECTOR_OFFICER')")
     public SubmissionConfirmationResponse confirmation(
             @PathVariable UUID id,
             Authentication authentication
@@ -313,7 +313,7 @@ public class SubmissionController {
     }
 
     @PostMapping("/{id}/confirm-project")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST')")
     public SubmissionResponse confirmProject(
             @PathVariable UUID id,
             @Valid @RequestBody(required = false) ConfirmProjectRequest request,
@@ -327,7 +327,7 @@ public class SubmissionController {
     }
 
     @PostMapping("/{id}/reject")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST')")
     public SubmissionResponse reject(
             @PathVariable UUID id,
             @Valid @RequestBody RejectSubmissionRequest request,
@@ -337,7 +337,7 @@ public class SubmissionController {
     }
 
     @PostMapping("/{id}/forward")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST')")
     public SubmissionResponse forward(
             @PathVariable UUID id,
             @Valid @RequestBody ForwardSubmissionRequest request,
@@ -347,7 +347,7 @@ public class SubmissionController {
     }
 
     @PostMapping("/{id}/request-information")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'REVIEWER', 'SECTOR_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'REVIEWER', 'SECTOR_OFFICER')")
     public SubmissionResponse requestInformation(
             @PathVariable UUID id,
             @Valid @RequestBody RequestInformationRequest request,
@@ -372,7 +372,7 @@ public class SubmissionController {
 
     @PostMapping("/{id}/documents")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'SUBMITTER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'SUBMITTER')")
     public DocumentResponse addDocument(
             @PathVariable UUID id,
             @Valid @RequestBody CreateDocumentRequest request,

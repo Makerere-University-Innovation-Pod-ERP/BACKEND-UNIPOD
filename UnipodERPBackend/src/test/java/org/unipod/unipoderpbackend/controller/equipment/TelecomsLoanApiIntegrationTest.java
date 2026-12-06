@@ -57,7 +57,7 @@ class TelecomsLoanApiIntegrationTest {
         String admin = fixtures.insertUser("ADMINISTRATOR");
         String actor = EquipmentFixtures.email("technician");
 
-        mockMvc.perform(post(PATH).with(EquipmentFixtures.as(actor, "FACT_FINDING_OFFICER"))
+        mockMvc.perform(post(PATH).with(EquipmentFixtures.as(actor))
                         .contentType(MediaType.APPLICATION_JSON).content(request(equipment, 2)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id", matchesPattern("LOAN-\\d{6}")))

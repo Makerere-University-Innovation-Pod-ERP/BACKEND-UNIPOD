@@ -34,15 +34,12 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.unipod.unipoderpbackend.model.audit.AuditEntry;
-import org.unipod.unipoderpbackend.model.factfinding.FactFindingCheck;
-import org.unipod.unipoderpbackend.model.factfinding.FactFindingResult;
 import org.unipod.unipoderpbackend.model.improvement.CaseRevision;
 import org.unipod.unipoderpbackend.model.improvement.RefinementRequest;
 import org.unipod.unipoderpbackend.model.improvement.RefinementSource;
 import org.unipod.unipoderpbackend.model.improvement.RefinementStatus;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
 import org.unipod.unipoderpbackend.repository.audit.AuditEntryRepository;
-import org.unipod.unipoderpbackend.repository.factfinding.FactFindingRepository;
 import org.unipod.unipoderpbackend.repository.improvement.CaseRevisionRepository;
 import org.unipod.unipoderpbackend.repository.improvement.RefinementRequestRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
@@ -64,9 +61,6 @@ class RevisionAcceptanceCommittedTest {
 
     @Autowired
     private SubmissionRepository submissions;
-
-    @Autowired
-    private FactFindingRepository factFinding;
 
     @Autowired
     private RefinementRequestRepository requests;
@@ -194,9 +188,6 @@ class RevisionAcceptanceCommittedTest {
         Seeded seeded = transactions.execute(status -> {
             UUID brief = submissions.save(ImprovementTestBriefs.ownedBy(
                     "committed-owner@example.test", SubmissionStage.RESUBMITTED, "CASE-AT-")).getId();
-            FactFindingCheck check = new FactFindingCheck(brief, 1, "officer@example.test");
-            check.complete(FactFindingResult.READY_FOR_REVIEW, Instant.parse("2026-11-10T09:00:00Z"));
-            factFinding.save(check);
             RefinementRequest request = new RefinementRequest(brief, 1, RefinementSource.COORDINATOR, "Improve.",
                     LocalDate.of(2027, 1, 1), COORDINATOR, Instant.parse("2026-11-12T09:00:00Z"));
             request.setStatus(RefinementStatus.RESPONDED);

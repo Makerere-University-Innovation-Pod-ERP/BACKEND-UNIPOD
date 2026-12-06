@@ -33,6 +33,15 @@ public interface MediaRequestRepository extends JpaRepository<MediaRequest, UUID
             """)
     List<BoardRow> findBoard();
 
+    interface StudioRow {
+        UUID getId();
+
+        String getName();
+    }
+
+    @Query("select f.id as id, f.name as name from Facility f where f.id in :ids order by f.name")
+    List<StudioRow> findStudios(@Param("ids") Collection<UUID> ids);
+
     @Query("select f.name from Facility f where f.id = :id")
     Optional<String> findStudioName(@Param("id") UUID id);
 

@@ -153,7 +153,7 @@ class RefinementRevisionNumberingTest {
                 .andExpect(jsonPath("$.stage").value("RESUBMITTED"));
     }
 
-    /** Main's RefinementRequestAskRequest; from IN_FACT_FINDING or RESUBMITTED the coordinator may ask. */
+    /** Main's RefinementRequestAskRequest; from FORWARDED or RESUBMITTED the coordinator may ask. */
     private void ask(UUID id, String guidance) throws Exception {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("guidanceNote", guidance);
@@ -180,14 +180,13 @@ class RefinementRevisionNumberingTest {
                 .andExpect(jsonPath("$.stage").value("SUBMITTED"));
     }
 
-    /** Test setup: the forwarding and fact-finding start are not under test, so they use the model transitions. */
+    /** Test setup: the forwarding is not under test, so they use the model transitions. */
     private void toFactFinding(UUID id) {
         entityManager.flush();
         entityManager.clear();
         Submission brief = submissions.findById(id).orElseThrow();
         Instant time = Instant.parse("2026-11-02T10:00:00Z");
         brief.transitionTo(SubmissionStage.FORWARDED, time);
-        brief.transitionTo(SubmissionStage.IN_FACT_FINDING, time);
         submissions.saveAndFlush(brief);
     }
 

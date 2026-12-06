@@ -160,7 +160,7 @@ class RefinementHistoryApiIntegrationTest {
         ask(brief, coordinator(), body("Round two.", due(6), List.of("B1", "B2", "B3"), caseVersion(brief)))
                 .andExpect(status().isCreated());
 
-        for (RequestPostProcessor reader : List.of(officer(), coordinator(), user("admin@example.test").roles("ADMINISTRATOR"))) {
+        for (RequestPostProcessor reader : List.of(coordinator(), user("admin@example.test").roles("ADMINISTRATOR"))) {
             mockMvc.perform(get(HISTORY, brief.getId()).with(reader))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.requests", hasSize(2)))
@@ -200,7 +200,6 @@ class RefinementHistoryApiIntegrationTest {
         Map<String, Object> before = globalCounts();
 
         mockMvc.perform(get(HISTORY, brief.getId()).with(coordinator())).andExpect(status().isOk());
-        mockMvc.perform(get(HISTORY, brief.getId()).with(officer())).andExpect(status().isOk());
         mockMvc.perform(get(HISTORY, UNKNOWN_BRIEF).with(coordinator())).andExpect(status().isNotFound());
 
         assertEquals(before, globalCounts());
@@ -326,10 +325,6 @@ class RefinementHistoryApiIntegrationTest {
 
     static RequestPostProcessor coordinator() {
         return user(COORDINATOR).roles("INNOVATION_COORDINATOR");
-    }
-
-    static RequestPostProcessor officer() {
-        return user(OFFICER).roles("FACT_FINDING_OFFICER");
     }
 
     private Submission briefInStage(SubmissionStage target) {

@@ -60,11 +60,10 @@ public class RefinementQueueService {
     @Transactional(readOnly = true)
     @PreAuthorize(QUEUE_ROLES)
     public RefinementQueueResponse queue(Pageable pageable, Authentication authentication) {
-        boolean staff = ImprovementRoles.has(authentication, "ROLE_FACT_FINDING_OFFICER")
-                || ImprovementRoles.has(authentication, "ROLE_INNOVATION_COORDINATOR")
+        boolean staff = ImprovementRoles.has(authentication, "ROLE_INNOVATION_COORDINATOR")
                 || ImprovementRoles.has(authentication, "ROLE_ADMINISTRATOR");
         if (!staff) {
-            throw new AccessDeniedException("Only fact-finding officers, coordinators and administrators can see "
+            throw new AccessDeniedException("Only coordinators and administrators can see "
                     + "the refinement queue.");
         }
         LocalDate today = LocalDate.now(clock.withZone(HUB_ZONE));

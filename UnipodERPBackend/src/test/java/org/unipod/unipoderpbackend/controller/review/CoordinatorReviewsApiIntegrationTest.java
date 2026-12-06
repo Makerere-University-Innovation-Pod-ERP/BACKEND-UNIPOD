@@ -342,7 +342,7 @@ class CoordinatorReviewsApiIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "REVIEWER", "FACT_FINDING_OFFICER", "SUBMITTER", "RECEPTIONIST", "SECTOR_OFFICER", "IP_LIAISON", "OBSERVER"
+            "REVIEWER", "SUBMITTER", "RECEPTIONIST", "SECTOR_OFFICER", "IP_LIAISON", "OBSERVER"
     })
     void otherRolesAreForbidden(String role) throws Exception {
         Submission brief = underReviewBrief();
@@ -558,7 +558,6 @@ class CoordinatorReviewsApiIntegrationTest {
                 Instant.parse("2026-11-01T09:00:00Z"), "receptionist@example.test");
         Instant time = Instant.parse("2026-11-01T10:00:00Z");
         brief.transitionTo(SubmissionStage.FORWARDED, time);
-        brief.transitionTo(SubmissionStage.IN_FACT_FINDING, time);
         brief.transitionTo(SubmissionStage.IN_REVIEW, time);
         return submissions.saveAndFlush(brief);
     }

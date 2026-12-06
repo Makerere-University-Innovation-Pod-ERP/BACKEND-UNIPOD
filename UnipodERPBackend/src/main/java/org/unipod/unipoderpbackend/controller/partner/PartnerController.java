@@ -31,7 +31,7 @@ import org.unipod.unipoderpbackend.service.partner.PartnerService;
 public class PartnerController {
     // Every role except SUBMITTER may read operations data (D-011).
     private static final String READ_ROLES = "hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR', "
-            + "'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'REVIEWER', "
+            + "'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'REVIEWER', "
             + "'SECTOR_OFFICER', 'IP_LIAISON', 'FINANCE_OFFICER', 'OBSERVER')";
     private static final String MANAGE_ROLES = "hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR')";
 

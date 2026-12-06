@@ -26,13 +26,13 @@ public class ReceptionChecklistController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST')")
     public ReceptionCheckResponse get(@PathVariable UUID id, Authentication authentication) {
         return checklists.get(id, authentication);
     }
 
     @PutMapping
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST')")
     public ReceptionCheckResponse update(
             @PathVariable UUID id,
             @Valid @RequestBody ReceptionCheckUpdateRequest request,

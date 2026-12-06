@@ -7,7 +7,7 @@ import org.springframework.security.core.Authentication;
  * service.improvement.RefinementRequestService; asking for changes is now main's CaseFileController).
  */
 final class ImprovementRoles {
-    static final String STAFF_ROLES = "hasAnyRole('FACT_FINDING_OFFICER', 'INNOVATION_COORDINATOR', 'ADMINISTRATOR')";
+    static final String STAFF_ROLES = "hasAnyRole('INNOVATION_COORDINATOR', 'ADMINISTRATOR')";
 
     private ImprovementRoles() {
     }

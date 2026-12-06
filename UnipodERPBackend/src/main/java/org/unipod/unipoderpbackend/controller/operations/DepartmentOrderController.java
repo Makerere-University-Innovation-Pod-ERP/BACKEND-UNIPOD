@@ -31,7 +31,7 @@ public class DepartmentOrderController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','RECEPTIONIST','SECTOR_OFFICER','FINANCE_OFFICER','OBSERVER','FACT_FINDING_OFFICER','REVIEWER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','RECEPTIONIST','SECTOR_OFFICER','FINANCE_OFFICER','OBSERVER','REVIEWER')")
     public Map<String, Object> list(
             @PathVariable String dept,
             @RequestParam(defaultValue = "0") @Min(0) int page,

@@ -680,12 +680,30 @@ public class Submission {
         this.updatedAt = time;
     }
 
+    /**
+     * Follows the department's work on a service request. Service requests are not reviewed like
+     * briefs, so they go from forwarded to in progress and then completed. Returns false when there
+     * is nothing to change.
+     */
+    public boolean progressServiceRequest(SubmissionStage nextStage, Instant time) {
+        boolean validTransition = category == SubmissionCategory.SERVICE_REQUEST
+                && ((nextStage == SubmissionStage.IN_PROGRESS && stage == SubmissionStage.FORWARDED)
+                || (nextStage == SubmissionStage.COMPLETED
+                && (stage == SubmissionStage.FORWARDED || stage == SubmissionStage.IN_PROGRESS)));
+        if (!validTransition) {
+            return false;
+        }
+        this.stage = nextStage;
+        this.updatedAt = time;
+        return true;
+    }
+
     public void transitionTo(SubmissionStage nextStage, Instant time) {
         boolean validTransition = switch (stage) {
             case SUBMITTED -> nextStage == SubmissionStage.FORWARDED;
-            case FORWARDED -> nextStage == SubmissionStage.IN_FACT_FINDING
-                    || nextStage == SubmissionStage.READY_FOR_REVIEW;
-            case IN_FACT_FINDING -> nextStage == SubmissionStage.READY_FOR_REVIEW
+            // A forwarded brief goes straight to review; there is no fact-finding step.
+            // IN_FACT_FINDING only remains for briefs recorded before it was removed.
+            case FORWARDED, IN_FACT_FINDING -> nextStage == SubmissionStage.READY_FOR_REVIEW
                     || nextStage == SubmissionStage.IN_REVIEW
                     || nextStage == SubmissionStage.IMPROVEMENT_REQUESTED;
             case READY_FOR_REVIEW -> nextStage == SubmissionStage.IN_REVIEW

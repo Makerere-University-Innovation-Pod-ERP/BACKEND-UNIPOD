@@ -70,7 +70,7 @@ public class TextileOrderService {
     private static final long MAX_PHOTO_BYTES = 15L * 1024 * 1024;
     private static final Set<ApiUserRole> READ_ROLES = Set.of(
             ApiUserRole.ADMINISTRATOR, ApiUserRole.INNOVATION_COORDINATOR, ApiUserRole.DEPARTMENT_COORDINATOR,
-            ApiUserRole.TEXTILE_DOMAIN_OWNER, ApiUserRole.RECEPTIONIST, ApiUserRole.FACT_FINDING_OFFICER, ApiUserRole.REVIEWER,
+            ApiUserRole.TEXTILE_DOMAIN_OWNER, ApiUserRole.RECEPTIONIST, ApiUserRole.REVIEWER,
             ApiUserRole.SECTOR_OFFICER, ApiUserRole.IP_LIAISON, ApiUserRole.FINANCE_OFFICER,
             ApiUserRole.OBSERVER);
 

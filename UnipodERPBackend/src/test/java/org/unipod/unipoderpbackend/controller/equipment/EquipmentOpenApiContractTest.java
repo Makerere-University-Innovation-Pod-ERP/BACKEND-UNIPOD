@@ -62,10 +62,10 @@ import org.yaml.snakeyaml.Yaml;
 /** Keeps the documented equipment, machine and stock contract (openapi.yaml at the repository root) equal to the code. */
 class EquipmentOpenApiContractTest {
     private static final Set<String> READ = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "TEXTILE_DOMAIN_OWNER",
-            "INNOVATION_COORDINATOR", "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON",
+            "INNOVATION_COORDINATOR", "RECEPTIONIST", "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON",
             "FINANCE_OFFICER", "OBSERVER");
     private static final Set<String> REPORT = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "TEXTILE_DOMAIN_OWNER",
-            "INNOVATION_COORDINATOR", "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON",
+            "INNOVATION_COORDINATOR", "RECEPTIONIST", "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON",
             "FINANCE_OFFICER");
     private static final Set<String> MANAGE = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "TEXTILE_DOMAIN_OWNER");
     private static final Set<String> TELECOMS_STOCK_READ = withExtraRole(READ, "TELECOMS_DOMAIN_OWNER");

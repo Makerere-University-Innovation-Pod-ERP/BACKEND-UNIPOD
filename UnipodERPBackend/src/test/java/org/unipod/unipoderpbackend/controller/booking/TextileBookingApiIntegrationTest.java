@@ -49,7 +49,7 @@ class TextileBookingApiIntegrationTest {
 
     private static final String WEEK = "?from=2026-12-07&to=2026-12-13";
     private static final String[] NON_MANAGE_ROLES = {
-            "INNOVATION_COORDINATOR", "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER",
+            "INNOVATION_COORDINATOR", "RECEPTIONIST", "REVIEWER",
             "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER", "SUBMITTER"
     };
 
@@ -172,7 +172,7 @@ class TextileBookingApiIntegrationTest {
     @Test
     void everyRoleExceptSubmitterMayReadTheCalendar() throws Exception {
         for (String role : new String[] {"ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "INNOVATION_COORDINATOR",
-                "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON",
+                "RECEPTIONIST", "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON",
                 "FINANCE_OFFICER", "OBSERVER"}) {
             mockMvc.perform(get("/textile/bookings" + WEEK).with(as(role))).andExpect(status().isOk());
         }

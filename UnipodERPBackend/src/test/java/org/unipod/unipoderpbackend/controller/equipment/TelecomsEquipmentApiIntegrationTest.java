@@ -114,7 +114,7 @@ class TelecomsEquipmentApiIntegrationTest {
         UUID id = fixtures.equipment("TELECOMS", "Waveform generator", 1, 1, "AVAILABLE");
         String actor = EquipmentFixtures.email("technician");
 
-        mockMvc.perform(post(PATH + "/report-fault").with(EquipmentFixtures.as(actor, "FACT_FINDING_OFFICER"))
+        mockMvc.perform(post(PATH + "/report-fault").with(EquipmentFixtures.as(actor))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"equipmentId\": \"%s\", \"description\": \"Output channel two is dead\"}".formatted(id)))
                 .andExpect(status().isOk())

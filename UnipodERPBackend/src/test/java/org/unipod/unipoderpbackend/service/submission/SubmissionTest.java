@@ -377,7 +377,7 @@ class SubmissionTest {
     }
 
     @Test
-    void forwardedCaseCannotSkipFactFindingForAnImprovementRequest() {
+    void forwardedCaseCannotMoveIntoFactFinding() {
         Submission submission = new Submission(
                 UUID.randomUUID(),
                 SubmissionCategory.GENERAL,
@@ -393,14 +393,16 @@ class SubmissionTest {
         );
         ReflectionTestUtils.setField(submission, "stage", SubmissionStage.FORWARDED);
 
+        // There is no fact-finding step any more: a forwarded brief goes straight to review.
         assertThrows(
                 SubmissionConflictException.class,
                 () -> submission.transitionTo(
-                        SubmissionStage.IMPROVEMENT_REQUESTED,
+                        SubmissionStage.IN_FACT_FINDING,
                         Instant.parse("2026-11-04T01:00:00Z")
                 )
         );
-        assertEquals(SubmissionStage.FORWARDED, submission.getStage());
+        submission.transitionTo(SubmissionStage.IMPROVEMENT_REQUESTED, Instant.parse("2026-11-04T01:00:00Z"));
+        assertEquals(SubmissionStage.IMPROVEMENT_REQUESTED, submission.getStage());
     }
 
     @Test

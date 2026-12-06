@@ -127,7 +127,6 @@ class MissingItemServiceTest {
         submission.applyIntakeDetails(null, null, null, null, null, null, "2026-01");
         submission.register("GEN-2026-000001", NOW, "receptionist-1");
         submission.transitionTo(org.unipod.unipoderpbackend.model.submission.SubmissionStage.FORWARDED, NOW);
-        submission.transitionTo(org.unipod.unipoderpbackend.model.submission.SubmissionStage.IN_FACT_FINDING, NOW);
         submission.transitionTo(org.unipod.unipoderpbackend.model.submission.SubmissionStage.IN_REVIEW, NOW);
         submission.transitionTo(org.unipod.unipoderpbackend.model.submission.SubmissionStage.IMPROVEMENT_REQUESTED, NOW);
         submission.transitionTo(org.unipod.unipoderpbackend.model.submission.SubmissionStage.RESUBMITTED, NOW);

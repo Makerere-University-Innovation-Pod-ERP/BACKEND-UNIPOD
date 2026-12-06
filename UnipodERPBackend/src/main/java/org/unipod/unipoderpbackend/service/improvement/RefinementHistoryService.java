@@ -49,11 +49,10 @@ public class RefinementHistoryService {
     @Transactional(readOnly = true)
     @PreAuthorize(HISTORY_ROLES)
     public RefinementHistoryResponse history(UUID briefId, Authentication authentication) {
-        boolean allowed = ImprovementRoles.has(authentication, "ROLE_FACT_FINDING_OFFICER")
-                || ImprovementRoles.has(authentication, "ROLE_INNOVATION_COORDINATOR")
+        boolean allowed = ImprovementRoles.has(authentication, "ROLE_INNOVATION_COORDINATOR")
                 || ImprovementRoles.has(authentication, "ROLE_ADMINISTRATOR");
         if (!allowed) {
-            throw new AccessDeniedException("Only fact-finding officers, coordinators and administrators can read "
+            throw new AccessDeniedException("Only coordinators and administrators can read "
                     + "the refinement history.");
         }
         submissions.findVisibleById(briefId, SubmissionVisibility.scope(authentication), authentication.getName())

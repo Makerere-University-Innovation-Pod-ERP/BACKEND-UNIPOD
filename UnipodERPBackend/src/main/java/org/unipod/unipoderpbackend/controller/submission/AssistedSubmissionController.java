@@ -26,7 +26,7 @@ public class AssistedSubmissionController {
 
     @PostMapping("/assisted")
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST')")
     public AssistedSubmissionResponse create(
             @Valid @RequestBody AssistedSubmissionRequest request,
             Authentication authentication

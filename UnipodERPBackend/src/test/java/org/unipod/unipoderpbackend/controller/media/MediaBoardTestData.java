@@ -9,11 +9,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 final class MediaBoardTestData {
     static final String[] READ_ROLES = {
             "ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "INNOVATION_COORDINATOR", "RECEPTIONIST",
-            "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER"
+            "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER"
     };
     // Every role that must be refused on a MANAGE endpoint.
     static final String[] NON_MANAGE_ROLES = {
-            "INNOVATION_COORDINATOR", "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER",
+            "INNOVATION_COORDINATOR", "RECEPTIONIST", "REVIEWER",
             "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER", "SUBMITTER"
     };
 

@@ -45,7 +45,7 @@ public class BookingController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'DEPARTMENT_COORDINATOR', "
-            + "'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'REVIEWER', 'SECTOR_OFFICER', "
+            + "'RECEPTIONIST', 'REVIEWER', 'SECTOR_OFFICER', "
             + "'FINANCE_OFFICER', 'SUBMITTER', 'MULTIMEDIA_OFFICER')")
     public BookingResponse create(
             @Valid @RequestBody CreateBookingRequest request,

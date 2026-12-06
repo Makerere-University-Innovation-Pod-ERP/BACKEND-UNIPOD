@@ -31,10 +31,10 @@ import org.unipod.unipoderpbackend.service.submission.SubmissionService;
 @RequestMapping("/cases/{id}")
 public class CaseFileController {
     private static final String CASE_READ_ROLES =
-            "hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'FACT_FINDING_OFFICER', "
+            "hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', "
                     + "'REVIEWER', 'SECTOR_OFFICER', 'SUBMITTER')";
     private static final String CASE_WRITE_ROLES =
-            "hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'FACT_FINDING_OFFICER')";
+            "hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR')";
 
     private final CaseFileService cases;
     private final SubmissionService submissions;

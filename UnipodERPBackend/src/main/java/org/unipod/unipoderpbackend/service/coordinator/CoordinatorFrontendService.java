@@ -103,7 +103,7 @@ public class CoordinatorFrontendService {
     @Transactional
     public Brief assignReviewers(UUID id, AssignReviewersRequest req, Authentication auth) {
         Submission s = getSubmission(id);
-        if (s.getStage() != SubmissionStage.IN_REVIEW && s.getStage() != SubmissionStage.READY_FOR_REVIEW) throw new InvalidSubmissionException("Brief must be ready for or under review before assigning reviewers.");
+        if (s.getStage() != SubmissionStage.IN_REVIEW && s.getStage() != SubmissionStage.READY_FOR_REVIEW && s.getStage() != SubmissionStage.FORWARDED) throw new InvalidSubmissionException("Brief must be forwarded to a department before assigning reviewers.");
         String modeStr = clean(req.mode());
         ReviewMode mode = "SEQUENTIAL".equalsIgnoreCase(modeStr) ? ReviewMode.SEQUENTIAL : ReviewMode.PARALLEL;
         int needed = req.requiredReviews() == null ? Math.max(1, req.reviewerIds() == null ? 0 : req.reviewerIds().size()) : req.requiredReviews();
@@ -186,7 +186,7 @@ public class CoordinatorFrontendService {
         List<ReviewerDecision> decs = reviewerDecisions(id);
         Refinement r = latestRefinement(id);
         List<String> suggested = decs.stream().map(ReviewerDecision::comment).filter(this::hasText).limit(5).toList();
-        boolean can = s.getStage() == SubmissionStage.IN_REVIEW || s.getStage() == SubmissionStage.READY_FOR_REVIEW;
+        boolean can = s.getStage() == SubmissionStage.IN_REVIEW || s.getStage() == SubmissionStage.READY_FOR_REVIEW || s.getStage() == SubmissionStage.FORWARDED;
         return new ChangesView(b, decs, r, suggested, can, can ? null : "Changes can only be requested while brief is in review.");
     }
 

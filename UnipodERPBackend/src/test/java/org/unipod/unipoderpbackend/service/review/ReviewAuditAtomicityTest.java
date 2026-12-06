@@ -54,7 +54,6 @@ import tools.jackson.databind.ObjectMapper;
 @SpringBootTest
 @AutoConfigureMockMvc
 class ReviewAuditAtomicityTest {
-    private static final String OFFICER = "atomic-officer@example.test";
     private static final String COORDINATOR = "atomic-coord@example.test";
 
     @Autowired
@@ -106,7 +105,6 @@ class ReviewAuditAtomicityTest {
                     """, brief);
             jdbcTemplate.update("DELETE FROM review_assignments WHERE brief_id = ?", brief);
             jdbcTemplate.update("DELETE FROM review_settings WHERE brief_id = ?", brief);
-            jdbcTemplate.update("DELETE FROM fact_finding_checks WHERE brief_id = ?", brief);
             jdbcTemplate.update("DELETE FROM case_stage_history WHERE submission_id = ?", brief);
             jdbcTemplate.update("DELETE FROM submissions WHERE id = ?", brief);
         }
@@ -118,25 +116,6 @@ class ReviewAuditAtomicityTest {
     }
 
     // ---- 5: a failure after the audit call removes the audit row and the data change ------
-
-    @Test
-    void failureAfterTheAuditCallRollsBackFactFindingCompletion() throws Exception {
-        UUID brief = brief(SubmissionStage.IN_FACT_FINDING);
-        long version = savedVersion(brief);
-        Mockito.clearInvocations(auditService);
-        Mockito.doThrow(new IllegalStateException("flush failed")).when(submissions).flush();
-
-        expectServerError(perform(post("/cases/{id}/fact-finding/complete", brief), Map.of("version", version), officer()));
-
-        Mockito.verify(auditService).log(Mockito.any(AuditEvent.class));
-        assertEquals(0, rows(brief, "submission.fact_finding_completed"));
-        Map<String, Object> check = jdbcTemplate.queryForMap(
-                "SELECT completed_at, result, version FROM fact_finding_checks WHERE brief_id = ?", brief);
-        assertNull(check.get("completed_at"));
-        assertNull(check.get("result"));
-        assertEquals(version, ((Number) check.get("version")).longValue());
-        assertEquals("IN_FACT_FINDING", stage(brief));
-    }
 
     @Test
     void failureAfterTheAuditCallRollsBackSettingsAssignAndRemove() throws Exception {
@@ -187,10 +166,7 @@ class ReviewAuditAtomicityTest {
     // ---- 6: a failing audit insert rolls back the data change ----------------------------
 
     @Test
-    void failingAuditRollsBackEveryOneOfTheSixWrites() throws Exception {
-        UUID factFinding = brief(SubmissionStage.IN_FACT_FINDING);
-        UUID toComplete = brief(SubmissionStage.IN_FACT_FINDING);
-        long version = savedVersion(toComplete);
+    void failingAuditRollsBackEveryReviewWrite() throws Exception {
         UUID underReview = brief(SubmissionStage.IN_REVIEW);
         UUID withSettings = brief(SubmissionStage.IN_REVIEW);
         String reviewer = reviewerAccount();
@@ -200,17 +176,6 @@ class ReviewAuditAtomicityTest {
         // AuditService.log itself fails: its insert into audit_log throws inside the caller's transaction.
         Mockito.doThrow(new IllegalStateException("audit store unavailable"))
                 .when(auditEntries).save(Mockito.any(AuditEntry.class));
-
-        expectServerError(perform(put("/cases/{id}/fact-finding", factFinding),
-                Map.of("titleClear", true, "titleNote", "note"), officer()));
-        assertEquals(0, count("SELECT count(*) FROM fact_finding_checks WHERE brief_id = ?", factFinding));
-
-        expectServerError(perform(post("/cases/{id}/fact-finding/complete", toComplete), Map.of("version", version),
-                officer()));
-        assertNull(jdbcTemplate.queryForObject(
-                "SELECT completed_at FROM fact_finding_checks WHERE brief_id = ?", Instant.class, toComplete));
-        assertEquals("IN_FACT_FINDING", stage(toComplete));
-        assertEquals(0, count("SELECT count(*) FROM case_stage_history WHERE submission_id = ?", toComplete));
 
         expectServerError(perform(put("/cases/{id}/review-settings", underReview),
                 Map.of("mode", "PARALLEL", "reviewsNeeded", 1), coordinator()));
@@ -234,10 +199,9 @@ class ReviewAuditAtomicityTest {
         assertEquals("NOT_STARTED", jdbcTemplate.queryForObject(
                 "SELECT status FROM review_assignments WHERE brief_id = ?", String.class, withSettings));
 
-        for (UUID brief : List.of(factFinding, underReview, withSettings)) {
+        for (UUID brief : List.of(underReview, withSettings)) {
             assertEquals(0, count("SELECT count(*) FROM audit_log WHERE entity_id = ?", brief));
         }
-        assertEquals(1, count("SELECT count(*) FROM audit_log WHERE entity_id = ?", toComplete)); // the setup save
     }
 
     // ---- helpers -------------------------------------------------------------------------
@@ -256,14 +220,6 @@ class ReviewAuditAtomicityTest {
                 .andExpect(jsonPath("$.reference").isNotEmpty());
     }
 
-    private long savedVersion(UUID brief) throws Exception {
-        String body = perform(put("/cases/{id}/fact-finding", brief), Map.of(
-                "titleClear", true, "purposeClear", true, "evidenceEnough", true, "relevantToHub", true), officer())
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        return objectMapper.readTree(body).get("version").asLong();
-    }
-
     private int rows(UUID brief, String action) {
         return count("SELECT count(*) FROM audit_log WHERE entity_id = ? AND action = '" + action + "'", brief);
     }
@@ -274,10 +230,6 @@ class ReviewAuditAtomicityTest {
 
     private String stage(UUID brief) {
         return jdbcTemplate.queryForObject("SELECT stage FROM submissions WHERE id = ?", String.class, brief);
-    }
-
-    private static RequestPostProcessor officer() {
-        return user(OFFICER).roles("FACT_FINDING_OFFICER");
     }
 
     private static RequestPostProcessor coordinator() {
@@ -312,8 +264,7 @@ class ReviewAuditAtomicityTest {
             brief.register("CASE-AA-" + UUID.randomUUID().toString().substring(0, 8),
                     Instant.parse("2026-11-01T09:00:00Z"), "receptionist@example.test");
             Instant time = Instant.parse("2026-11-01T10:00:00Z");
-            for (SubmissionStage stage : List.of(
-                    SubmissionStage.FORWARDED, SubmissionStage.IN_FACT_FINDING, SubmissionStage.IN_REVIEW)) {
+            for (SubmissionStage stage : List.of(SubmissionStage.FORWARDED, SubmissionStage.IN_REVIEW)) {
                 brief.transitionTo(stage, time);
                 if (stage == target) {
                     break;

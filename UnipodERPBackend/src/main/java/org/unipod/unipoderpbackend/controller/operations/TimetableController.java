@@ -28,7 +28,7 @@ public class TimetableController {
 
     @GetMapping
     @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR',"
-            + "'RECEPTIONIST','FACT_FINDING_OFFICER','REVIEWER','SECTOR_OFFICER',"
+            + "'RECEPTIONIST','REVIEWER','SECTOR_OFFICER',"
             + "'FINANCE_OFFICER','SUBMITTER','OBSERVER','MULTIMEDIA_OFFICER')")
     public List<TimetableBlockResponse> list(
             @RequestParam(required = false) UUID facility_id,

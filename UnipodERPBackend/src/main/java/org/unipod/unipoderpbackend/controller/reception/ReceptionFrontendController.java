@@ -13,7 +13,7 @@ import org.unipod.unipoderpbackend.service.reception.ReceptionFrontendService;
 @RestController
 @Validated
 @RequestMapping("/reception")
-@PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','RECEPTIONIST','FACT_FINDING_OFFICER')")
+@PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','RECEPTIONIST')")
 public class ReceptionFrontendController {
     private final ReceptionFrontendService service;
     public ReceptionFrontendController(ReceptionFrontendService service) { this.service = service; }

@@ -40,7 +40,6 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
-import org.unipod.unipoderpbackend.model.factfinding.FactFindingCheck;
 import org.unipod.unipoderpbackend.model.review.Review;
 import org.unipod.unipoderpbackend.model.review.ReviewAssignment;
 import org.unipod.unipoderpbackend.model.review.ReviewAssignmentStatus;
@@ -50,7 +49,6 @@ import org.unipod.unipoderpbackend.model.review.ReviewMode;
 import org.unipod.unipoderpbackend.model.review.ReviewSettings;
 import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
-import org.unipod.unipoderpbackend.repository.factfinding.FactFindingRepository;
 import org.unipod.unipoderpbackend.repository.review.ReviewAssignmentRepository;
 import org.unipod.unipoderpbackend.repository.review.ReviewFollowUpNoteRepository;
 import org.unipod.unipoderpbackend.repository.review.ReviewRepository;
@@ -90,9 +88,6 @@ class MyImprovementApiIntegrationTest {
 
     @Autowired
     private ReviewFollowUpNoteRepository followUpNotes;
-
-    @Autowired
-    private FactFindingRepository factFinding;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -175,10 +170,6 @@ class MyImprovementApiIntegrationTest {
     @Test
     void theSubmittersViewCarriesNoStaffIdentityAndNothingFromReviewsOrFactFinding() throws Exception {
         Submission brief = ownedBrief(SubmissionStage.IN_REVIEW);
-        FactFindingCheck check = new FactFindingCheck(brief.getId(), 1, OFFICER);
-        check.setTitleNote("Fact-finding note " + MARKER);
-        check.setMissingItems("Missing " + MARKER);
-        factFinding.saveAndFlush(check);
         reviewSettings.saveAndFlush(new ReviewSettings(brief.getId(), 1, ReviewMode.PARALLEL, 1, null, COORDINATOR));
         ReviewAssignment assignment = new ReviewAssignment(brief.getId(), 1, "marker-reviewer@example.test", null, 1,
                 COORDINATOR);

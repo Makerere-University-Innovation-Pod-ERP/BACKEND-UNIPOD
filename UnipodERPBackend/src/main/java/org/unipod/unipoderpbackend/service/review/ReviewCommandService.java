@@ -255,13 +255,17 @@ public class ReviewCommandService {
         String scope = SubmissionVisibility.scope(authentication);
         Submission brief = submissions.findVisibleByIdForUpdate(briefId, scope, authentication.getName())
                 .orElseThrow(() -> new SubmissionNotFoundException(briefId));
-        if (brief.getStage() == SubmissionStage.READY_FOR_REVIEW) {
+        // A forwarded brief has no fact-finding step: the first review action
+        // moves it straight into review.
+        if (brief.getStage() == SubmissionStage.READY_FOR_REVIEW
+                || brief.getStage() == SubmissionStage.FORWARDED) {
             Instant now = clock.instant();
+            SubmissionStage previousStage = brief.getStage();
             brief.transitionTo(SubmissionStage.IN_REVIEW, now);
             stageHistory.save(new CaseStageHistory(
                     UUID.randomUUID(),
                     briefId,
-                    SubmissionStage.READY_FOR_REVIEW,
+                    previousStage,
                     SubmissionStage.IN_REVIEW,
                     authentication.getName(),
                     null,

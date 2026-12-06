@@ -35,8 +35,6 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
-import org.unipod.unipoderpbackend.model.factfinding.FactFindingCheck;
-import org.unipod.unipoderpbackend.model.factfinding.FactFindingResult;
 import org.unipod.unipoderpbackend.model.review.Review;
 import org.unipod.unipoderpbackend.model.review.ReviewAssignment;
 import org.unipod.unipoderpbackend.model.review.ReviewAssignmentStatus;
@@ -45,7 +43,6 @@ import org.unipod.unipoderpbackend.model.review.ReviewMode;
 import org.unipod.unipoderpbackend.model.review.ReviewSettings;
 import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
-import org.unipod.unipoderpbackend.repository.factfinding.FactFindingRepository;
 import org.unipod.unipoderpbackend.repository.review.ReviewAssignmentRepository;
 import org.unipod.unipoderpbackend.repository.review.ReviewRepository;
 import org.unipod.unipoderpbackend.repository.review.ReviewSettingsRepository;
@@ -72,9 +69,6 @@ class RevisionAcceptanceApiIntegrationTest {
 
     @Autowired
     private SubmissionRepository submissions;
-
-    @Autowired
-    private FactFindingRepository factFinding;
 
     @Autowired
     private ReviewSettingsRepository reviewSettings;
@@ -216,7 +210,7 @@ class RevisionAcceptanceApiIntegrationTest {
     // ---- 7: security and request shape ---------------------------------------------------
 
     @ParameterizedTest
-    @ValueSource(strings = {"FACT_FINDING_OFFICER", "REVIEWER", "SUBMITTER", "RECEPTIONIST", "SECTOR_OFFICER",
+    @ValueSource(strings = {"REVIEWER", "SUBMITTER", "RECEPTIONIST", "SECTOR_OFFICER",
             "IP_LIAISON", "OBSERVER"})
     void otherRolesAreForbidden(String role) throws Exception {
         Seeded seeded = resubmittedBrief("Guidance.", "Changed.");
@@ -364,9 +358,6 @@ class RevisionAcceptanceApiIntegrationTest {
     private Seeded resubmittedBrief(String guidance, String whatChanged) throws Exception {
         Submission brief = submissions.saveAndFlush(ImprovementTestBriefs.ownedBy(OWNER, SubmissionStage.IN_REVIEW,
                 "CASE-AC-"));
-        FactFindingCheck check = new FactFindingCheck(brief.getId(), 1, "officer@example.test");
-        check.complete(FactFindingResult.READY_FOR_REVIEW, Instant.parse("2026-11-10T09:00:00Z"));
-        factFinding.saveAndFlush(check);
         reviewSettings.saveAndFlush(new ReviewSettings(brief.getId(), 1, ReviewMode.PARALLEL, 2, null, COORDINATOR));
         ReviewAssignment done = new ReviewAssignment(brief.getId(), 1, DONE_REVIEWER, null, 1, COORDINATOR);
         done.setStatus(ReviewAssignmentStatus.SUBMITTED);

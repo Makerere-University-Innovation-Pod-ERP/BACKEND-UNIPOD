@@ -161,7 +161,6 @@ class ReviewAssignConcurrencyTest {
                     Instant.parse("2026-11-01T09:00:00Z"), "receptionist@example.test");
             Instant time = Instant.parse("2026-11-01T10:00:00Z");
             brief.transitionTo(SubmissionStage.FORWARDED, time);
-            brief.transitionTo(SubmissionStage.IN_FACT_FINDING, time);
             brief.transitionTo(SubmissionStage.IN_REVIEW, time);
             Submission saved = submissions.save(brief);
             settings.save(new ReviewSettings(saved.getId(), 1, ReviewMode.PARALLEL, 2, null, COORDINATOR));

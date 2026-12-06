@@ -22,7 +22,7 @@ import org.unipod.unipoderpbackend.service.audit.AuditService;
 @Validated
 public class ActivityController {
     private static final String CASE_READ_ROLES =
-            "hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'FACT_FINDING_OFFICER', "
+            "hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', "
                     + "'REVIEWER', 'SECTOR_OFFICER', 'SUBMITTER')";
 
     private final AuditService audit;

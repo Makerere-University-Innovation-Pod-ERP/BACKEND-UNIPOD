@@ -44,7 +44,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * Audit entries for the six fact-finding and review writes: one row each, only structural values,
+ * Audit entries for the review writes: one row each, only structural values,
  * nothing for rejected requests, and nothing a submitter could use to learn about reviewers.
  */
 @SpringBootTest
@@ -52,7 +52,6 @@ import tools.jackson.databind.ObjectMapper;
 @Transactional
 class ReviewAuditIntegrationTest {
     private static final String MARKER = "SECRET-MARKER-xyz";
-    private static final String OFFICER = "officer@example.test";
     private static final String COORDINATOR = "coord@example.test";
     private static final String ADMIN = "admin@example.test";
     private static final String SUBMITTER = "submitter@example.test";
@@ -60,8 +59,6 @@ class ReviewAuditIntegrationTest {
     private static final String REVIEWER_TWO = "reviewer-two@example.test";
     private static final ZoneId HUB_ZONE = ZoneId.of("Africa/Kampala");
 
-    private static final Set<String> SAVED_KEYS = Set.of("state", "round", "version");
-    private static final Set<String> COMPLETED_KEYS = Set.of("round", "result", "version");
     private static final Set<String> SETTINGS_KEYS = Set.of("round", "mode", "reviewsNeeded", "dueDate");
     private static final Set<String> POSITION_KEYS = Set.of("round", "position");
 
@@ -86,27 +83,10 @@ class ReviewAuditIntegrationTest {
     // ---- 1, 2: one row per operation with exactly the allowed details --------------------
 
     @Test
-    void eachOfTheSixOperationsWritesExactlyOneRowWithOnlyTheAllowedDetails() throws Exception {
-        Submission brief = factFindingBrief();
+    void eachReviewOperationWritesExactlyOneRowWithOnlyTheAllowedDetails() throws Exception {
+        // A forwarded brief goes straight into review: there is no fact-finding step.
+        Submission brief = forwardedBrief();
         reviewers();
-
-        long version = version(expectOneRow(brief, () -> saveDraft(brief, answers(null)).andExpect(status().isOk())));
-        AuditRow saved = lastRow(brief);
-        assertRow(saved, "submission.fact_finding_saved", OFFICER, "FACT_FINDING_OFFICER", "submission", brief);
-        assertNull(saved.before());
-        assertEquals(SAVED_KEYS, keys(saved.after()));
-        assertEquals("DRAFT", saved.after().get("state").asString());
-        assertEquals(1, saved.after().get("round").asInt());
-        assertEquals(version, saved.after().get("version").asLong());
-
-        long completedVersion = version(expectOneRow(brief, () -> complete(brief, version).andExpect(status().isOk())));
-        AuditRow completed = lastRow(brief);
-        assertRow(completed, "submission.fact_finding_completed", OFFICER, "FACT_FINDING_OFFICER", "submission", brief);
-        assertNull(completed.before());
-        assertEquals(COMPLETED_KEYS, keys(completed.after()));
-        assertEquals(1, completed.after().get("round").asInt());
-        assertEquals("READY_FOR_REVIEW", completed.after().get("result").asString());
-        assertEquals(completedVersion, completed.after().get("version").asLong());
 
         String due = today().plusDays(10).toString();
         expectOneRow(brief, () -> putSettings(brief, settingsBody("PARALLEL", 2, due, null)).andExpect(status().isOk()));
@@ -136,16 +116,6 @@ class ReviewAuditIntegrationTest {
         assertNull(submitted.before());
         assertEquals(POSITION_KEYS, keys(submitted.after()));
         assertEquals(Map.of("round", 1, "position", 1), asMap(submitted.after()));
-    }
-
-    @Test
-    void everySuccessfulDraftSaveIsAuditedOnceEvenWhenNothingChanged() throws Exception {
-        Submission brief = factFindingBrief();
-        long version = version(saveDraft(brief, answers(null)).andExpect(status().isOk()));
-
-        long same = version(expectOneRow(brief, () -> saveDraft(brief, answers(version)).andExpect(status().isOk())));
-        assertEquals(version, same);
-        assertEquals(2, countRows(brief, "submission.fact_finding_saved"));
     }
 
     // ---- 11: settings update before/after ------------------------------------------------
@@ -181,7 +151,7 @@ class ReviewAuditIntegrationTest {
 
     @Test
     void freeTextNeverReachesTheAuditLogOrAnyFeed() throws Exception {
-        Submission brief = factFindingBrief();
+        Submission brief = forwardedBrief();
         reviewers();
         Runnable noMarker = () -> {
             flush();
@@ -193,10 +163,6 @@ class ReviewAuditIntegrationTest {
                     """, Integer.class, "%" + MARKER + "%"));
         };
 
-        long version = version(saveDraft(brief, answers(null)).andExpect(status().isOk()));
-        noMarker.run();
-        complete(brief, version).andExpect(status().isOk());
-        noMarker.run();
         putSettings(brief, settingsBody("PARALLEL", 1, null, null)).andExpect(status().isOk());
         noMarker.run();
         assign(brief, REVIEWER).andExpect(status().isCreated());
@@ -208,9 +174,6 @@ class ReviewAuditIntegrationTest {
         noMarker.run();
 
         // The free text really is stored (so the check above is meaningful)...
-        assertEquals(1, jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM fact_finding_checks WHERE brief_id = ? AND missing_items LIKE ?",
-                Integer.class, brief.getId(), "%" + MARKER + "%"));
         assertEquals(1, jdbcTemplate.queryForObject("""
                 SELECT count(*) FROM reviews r JOIN review_assignments a ON a.id = r.assignment_id
                 WHERE a.brief_id = ? AND r.comment LIKE ?
@@ -228,34 +191,15 @@ class ReviewAuditIntegrationTest {
     // ---- 4: rejected requests write nothing ----------------------------------------------
 
     @Test
-    void rejectedFactFindingRequestsWriteNoAuditRow() throws Exception {
-        Submission brief = factFindingBrief();
-        Submission underReview = underReviewBrief();
-        Map<String, Object> tooLong = answers(null);
-        tooLong.put("titleNote", "x".repeat(1001));
-
-        expectNoRow(() -> saveDraft(brief, answers(null), user(REVIEWER).roles("REVIEWER")), status().isForbidden());
-        expectNoRow(() -> saveDraft(UUID.randomUUID(), answers(null)), status().isNotFound());
-        expectNoRow(() -> saveDraft(underReview, answers(null)), status().isConflict());
-        expectNoRow(() -> saveDraft(brief, tooLong), status().isUnprocessableEntity());
-
-        expectNoRow(() -> complete(brief, 0L, user(REVIEWER).roles("REVIEWER")), status().isForbidden());
-        expectNoRow(() -> complete(UUID.randomUUID(), 0L), status().isNotFound());
-        expectNoRow(() -> complete(brief, 0L), status().isConflict()); // nothing saved yet
-        saveDraft(brief, answers(null)).andExpect(status().isOk());
-        expectNoRow(() -> complete(brief, null), status().isUnprocessableEntity());
-    }
-
-    @Test
     void rejectedReviewRequestsWriteNoAuditRow() throws Exception {
         Submission brief = underReviewBrief();
-        Submission factFinding = factFindingBrief();
+        Submission atReception = submittedBrief();
         reviewers();
 
         expectNoRow(() -> putSettings(brief, settingsBody("PARALLEL", 1, null, null), user(REVIEWER).roles("REVIEWER")),
                 status().isForbidden());
         expectNoRow(() -> putSettings(UUID.randomUUID(), settingsBody("PARALLEL", 1, null, null)), status().isNotFound());
-        expectNoRow(() -> putSettings(factFinding, settingsBody("PARALLEL", 1, null, null)), status().isConflict());
+        expectNoRow(() -> putSettings(atReception, settingsBody("PARALLEL", 1, null, null)), status().isConflict());
         expectNoRow(() -> putSettings(brief, settingsBody("PARALLEL", 0, null, null)), status().isUnprocessableEntity());
 
         expectNoRow(() -> assign(brief, REVIEWER), status().isConflict()); // settings missing
@@ -290,20 +234,15 @@ class ReviewAuditIntegrationTest {
         expectNoRow(() -> mockMvc.perform(get("/cases/{id}/review-quorum", brief.getId()).with(coordinator())), status().isOk());
         expectNoRow(() -> mockMvc.perform(get("/cases/{id}/my-review", brief.getId()).with(reviewer(REVIEWER))), status().isOk());
         expectNoRow(() -> mockMvc.perform(get("/queues/reviews").with(reviewer(REVIEWER))), status().isOk());
-        expectNoRow(() -> mockMvc.perform(get("/cases/{id}/fact-finding", brief.getId()).with(officer())), status().isOk());
     }
 
     // ---- 8, 9: brief history and what a submitter can see ---------------------------------
 
     @Test
     void historyShowsTheEntriesInOrderAndTheSubmitterSeesNoReviewData() throws Exception {
-        Submission brief = factFindingBrief();
+        Submission brief = forwardedBrief();
         reviewers();
 
-        long version = version(saveDraft(brief, answers(null)).andExpect(status().isOk()));
-        pause();
-        complete(brief, version).andExpect(status().isOk());
-        pause();
         putSettings(brief, settingsBody("PARALLEL", 1, null, null)).andExpect(status().isOk());
         pause();
         assign(brief, REVIEWER).andExpect(status().isCreated());
@@ -316,8 +255,7 @@ class ReviewAuditIntegrationTest {
         flush();
 
         JsonNode caseFeed = json(body(caseFeed(brief, admin()).andExpect(status().isOk())));
-        assertEquals(List.of("submission.fact_finding_completed", "submission.fact_finding_saved"),
-                field(caseFeed.get("items"), "action"));
+        assertEquals(List.of(), field(caseFeed.get("items"), "action"));
 
         JsonNode reviewFeed = json(body(globalFeed(brief, "review", admin()).andExpect(status().isOk())));
         assertEquals(List.of(
@@ -332,8 +270,7 @@ class ReviewAuditIntegrationTest {
 
         String submitterView = body(caseFeed(brief, submitter()).andExpect(status().isOk()));
         JsonNode submitterItems = json(submitterView).get("items");
-        assertEquals(List.of("submission.fact_finding_completed", "submission.fact_finding_saved"),
-                field(submitterItems, "action"));
+        assertEquals(List.of(), field(submitterItems, "action"));
         for (String forbidden : List.of(REVIEWER, REVIEWER_TWO, "\"REVIEWER\"", "CHANGES_NEEDED", "Needs work",
                 "\"review\"", "review_submitted", "reviewer_assigned", "reviewer_removed", "review_settings_saved")) {
             assertFalse(submitterView.contains(forbidden), forbidden + " leaked: " + submitterView);
@@ -343,37 +280,6 @@ class ReviewAuditIntegrationTest {
     }
 
     // ---- helpers: requests ---------------------------------------------------------------
-
-    private ResultActions saveDraft(Submission brief, Map<String, Object> body) throws Exception {
-        return saveDraft(brief.getId(), body);
-    }
-
-    private ResultActions saveDraft(UUID briefId, Map<String, Object> body) throws Exception {
-        return mockMvc.perform(json(put("/cases/{id}/fact-finding", briefId), body).with(officer()));
-    }
-
-    private ResultActions saveDraft(Submission brief, Map<String, Object> body, RequestPostProcessor caller)
-            throws Exception {
-        return mockMvc.perform(json(put("/cases/{id}/fact-finding", brief.getId()), body).with(caller));
-    }
-
-    private ResultActions complete(Submission brief, Long version) throws Exception {
-        return complete(brief.getId(), version);
-    }
-
-    private ResultActions complete(UUID briefId, Long version) throws Exception {
-        return complete(briefId, version, officer());
-    }
-
-    private ResultActions complete(Submission brief, Long version, RequestPostProcessor caller) throws Exception {
-        return complete(brief.getId(), version, caller);
-    }
-
-    private ResultActions complete(UUID briefId, Long version, RequestPostProcessor caller) throws Exception {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("version", version);
-        return mockMvc.perform(json(post("/cases/{id}/fact-finding/complete", briefId), body).with(caller));
-    }
 
     private ResultActions putSettings(Submission brief, Map<String, Object> body) throws Exception {
         return putSettings(brief.getId(), body);
@@ -454,21 +360,6 @@ class ReviewAuditIntegrationTest {
         return request.contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(body));
     }
 
-    private static Map<String, Object> answers(Long version) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("titleClear", true);
-        body.put("titleNote", "Title note " + MARKER);
-        body.put("purposeClear", true);
-        body.put("purposeNote", "Purpose note " + MARKER);
-        body.put("evidenceEnough", true);
-        body.put("evidenceNote", "Evidence note " + MARKER);
-        body.put("relevantToHub", true);
-        body.put("relevantNote", "Relevant note " + MARKER);
-        body.put("missingItems", "Missing " + MARKER);
-        body.put("version", version);
-        return body;
-    }
-
     private static Map<String, Object> settingsBody(String mode, Integer reviewsNeeded, String dueDate, Long version) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("mode", mode);
@@ -476,10 +367,6 @@ class ReviewAuditIntegrationTest {
         body.put("dueDate", dueDate);
         body.put("version", version);
         return body;
-    }
-
-    private static RequestPostProcessor officer() {
-        return user(OFFICER).roles("FACT_FINDING_OFFICER");
     }
 
     private static RequestPostProcessor coordinator() {
@@ -626,8 +513,12 @@ class ReviewAuditIntegrationTest {
         return LocalDate.now(HUB_ZONE);
     }
 
-    private Submission factFindingBrief() {
-        return briefInStage(SubmissionStage.IN_FACT_FINDING);
+    private Submission submittedBrief() {
+        return briefInStage(SubmissionStage.SUBMITTED);
+    }
+
+    private Submission forwardedBrief() {
+        return briefInStage(SubmissionStage.FORWARDED);
     }
 
     private Submission underReviewBrief() {
@@ -653,8 +544,10 @@ class ReviewAuditIntegrationTest {
         brief.register("CASE-AU-" + UUID.randomUUID().toString().substring(0, 8),
                 Instant.parse("2026-11-01T09:00:00Z"), "receptionist@example.test");
         Instant time = Instant.parse("2026-11-01T10:00:00Z");
-        for (SubmissionStage stage : List.of(
-                SubmissionStage.FORWARDED, SubmissionStage.IN_FACT_FINDING, SubmissionStage.IN_REVIEW)) {
+        if (target == SubmissionStage.SUBMITTED) {
+            return submissions.saveAndFlush(brief);
+        }
+        for (SubmissionStage stage : List.of(SubmissionStage.FORWARDED, SubmissionStage.IN_REVIEW)) {
             brief.transitionTo(stage, time);
             if (stage == target) {
                 break;
