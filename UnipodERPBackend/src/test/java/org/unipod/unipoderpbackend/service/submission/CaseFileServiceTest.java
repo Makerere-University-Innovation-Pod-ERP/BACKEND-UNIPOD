@@ -71,11 +71,13 @@ class CaseFileServiceTest {
     private final RefinementRequestService refinementRequests = mock(RefinementRequestService.class);
     private final SectorMemberRepository sectorMembers = mock(SectorMemberRepository.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final SubmitterProgressNotificationService progressNotifications =
+            mock(SubmitterProgressNotificationService.class);
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final CaseFileService service = new CaseFileService(
             submissions, documents, history, missingItems, enrichment,
             receptionChecklists, notificationOutbox, sectorsCatalog, caseCodeGenerator, audit,
-            refinementRequests, sectorMembers, events, clock
+            refinementRequests, sectorMembers, events, progressNotifications, clock
     );
     private Submission submission;
 
@@ -179,6 +181,11 @@ class CaseFileServiceTest {
         );
 
         assertEquals(SubmissionStage.READY_FOR_REVIEW, result.submission().stage());
+        assertEquals(CaseStage.READY_FOR_REVIEW, result.currentStage());
+        verify(history).save(any());
+        verify(progressNotifications).stageEntered(
+                submission, SubmissionStage.IN_FACT_FINDING, SubmissionStage.READY_FOR_REVIEW);
+        verify(submissions).flush();
     }
 
     @Test
@@ -452,6 +459,8 @@ class CaseFileServiceTest {
                 eq("coordinator"),
                 eq(NOW)
         );
+        verify(progressNotifications).stageEntered(
+                submission, SubmissionStage.IN_FACT_FINDING, SubmissionStage.CONFIRMED_AS_PROJECT);
     }
 
     @Test
@@ -651,6 +660,8 @@ class CaseFileServiceTest {
                 eq("coordinator"),
                 eq(NOW)
         );
+        verify(progressNotifications).stageEntered(
+                submission, SubmissionStage.IN_FACT_FINDING, SubmissionStage.CLOSED);
     }
 
     @Test
