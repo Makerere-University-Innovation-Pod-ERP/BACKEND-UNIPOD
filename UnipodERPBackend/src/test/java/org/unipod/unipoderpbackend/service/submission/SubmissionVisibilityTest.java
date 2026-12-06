@@ -65,4 +65,15 @@ class SubmissionVisibilityTest {
 
         assertEquals("REVIEWER_OR_SECTOR_OFFICER", SubmissionVisibility.scope(authentication));
     }
+
+    @Test
+    void telecomsDomainOwnerUsesDepartmentScopedVisibility() {
+        var authentication = new TestingAuthenticationToken(
+                "telecoms-owner-1",
+                "credentials",
+                "ROLE_TELECOMS_DOMAIN_OWNER"
+        );
+
+        assertEquals("TELECOMS", SubmissionVisibility.scope(authentication));
+    }
 }
