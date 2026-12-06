@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.time.LocalDate;
+import java.util.UUID;
 import org.unipod.unipoderpbackend.model.training.FollowUpPriority;
 
 /**
@@ -25,5 +26,15 @@ public record CreateFollowUpRequest(
         @Size(max = 200) String cohort,
         @Size(max = 1000) String outcome,
         @Size(max = 1000) String nextSteps,
-        @Min(0) @Max(100) Integer progressPercent) {
+        @Min(0) @Max(100) Integer progressPercent,
+        UUID menteeUserId) {
+
+    /** Compatibility constructor for callers that do not link a submitter account. */
+    public CreateFollowUpRequest(
+            String title, String mentee, String mentor, LocalDate scheduledDate, String focus,
+            FollowUpPriority priority, String notes, String programName, String cohort,
+            String outcome, String nextSteps, Integer progressPercent) {
+        this(title, mentee, mentor, scheduledDate, focus, priority, notes, programName, cohort,
+                outcome, nextSteps, progressPercent, null);
+    }
 }

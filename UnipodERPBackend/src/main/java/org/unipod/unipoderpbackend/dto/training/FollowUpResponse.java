@@ -1,5 +1,6 @@
 package org.unipod.unipoderpbackend.dto.training;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.UUID;
 import org.unipod.unipoderpbackend.model.training.FollowUpPriority;
@@ -22,7 +23,9 @@ public record FollowUpResponse(
         String cohort,
         String outcome,
         String nextSteps,
-        int progressPercent) {
+        int progressPercent,
+        Instant createdAt,
+        UUID menteeUserId) {
 
     public static FollowUpResponse from(MentorshipFollowUp followUp) {
         return new FollowUpResponse(
@@ -40,6 +43,8 @@ public record FollowUpResponse(
                 followUp.getCohort(),
                 followUp.getOutcome(),
                 followUp.getNextSteps(),
-                followUp.getProgressPercent());
+                followUp.getProgressPercent(),
+                followUp.getCreatedAt(),
+                followUp.getMenteeUserId());
     }
 }

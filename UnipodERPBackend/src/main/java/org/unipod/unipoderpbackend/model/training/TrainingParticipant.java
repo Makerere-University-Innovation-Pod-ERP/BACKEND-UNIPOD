@@ -61,6 +61,9 @@ public class TrainingParticipant {
     @Column(name = "user_id", length = 254)
     private String userId;
 
+    @Column(name = "submitter_id")
+    private UUID submitterId;
+
     @Version
     @Column(nullable = false)
     private long version;
@@ -120,6 +123,15 @@ public class TrainingParticipant {
         this.passed = false;
         this.registeredAt = now;
         this.updatedAt = now;
+    }
+
+    /** Links the registration to a submitter account so the participant sees it in their own workspace. */
+    public void linkSubmitter(UUID userId) {
+        this.submitterId = userId;
+    }
+
+    public UUID getSubmitterId() {
+        return submitterId;
     }
 
     public boolean occupiesSeat() {
