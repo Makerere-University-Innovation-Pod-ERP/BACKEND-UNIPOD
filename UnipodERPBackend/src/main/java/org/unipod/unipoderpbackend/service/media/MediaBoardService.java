@@ -3,6 +3,7 @@ package org.unipod.unipoderpbackend.service.media;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -11,6 +12,7 @@ import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.dto.media.MediaBoardRequest;
+import org.unipod.unipoderpbackend.dto.media.MediaStudio;
 import org.unipod.unipoderpbackend.dto.media.UpdateMediaDetailsRequest;
 import org.unipod.unipoderpbackend.exception.media.MediaConflictException;
 import org.unipod.unipoderpbackend.exception.media.MediaNotFoundException;
@@ -22,6 +24,8 @@ import org.unipod.unipoderpbackend.model.notification.NotificationEvent;
 import org.unipod.unipoderpbackend.model.notification.NotificationType;
 import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.model.operations.MediaRequest;
+import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
+import org.unipod.unipoderpbackend.repository.operations.DepartmentLookup;
 import org.unipod.unipoderpbackend.repository.operations.MediaRequestRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditService;
 import org.unipod.unipoderpbackend.service.notification.NotificationService;
@@ -44,6 +48,8 @@ public class MediaBoardService {
     private final NotificationService notifications;
     private final Clock clock;
     private final MediaPaymentStatusResolver paymentStatus;
+    private final ServiceRequestProgress progress;
+    private final DepartmentLookup departments;
 
     public MediaBoardService(
             MediaRequestRepository requests,
@@ -51,13 +57,30 @@ public class MediaBoardService {
             AuditService audit,
             NotificationService notifications,
             Clock clock,
-            MediaPaymentStatusResolver paymentStatus) {
+            MediaPaymentStatusResolver paymentStatus,
+            ServiceRequestProgress progress,
+            DepartmentLookup departments) {
         this.requests = requests;
         this.access = access;
         this.audit = audit;
         this.notifications = notifications;
         this.clock = clock;
         this.paymentStatus = paymentStatus;
+        this.progress = progress;
+        this.departments = departments;
+    }
+
+    /** The Multimedia facilities a request can be assigned to. */
+    @Transactional(readOnly = true)
+    public List<MediaStudio> studios(Actor actor) {
+        access.requireManage(actor, DepartmentCode.MULTIMEDIA);
+        List<UUID> ids = departments.facilityIds(DepartmentCode.MULTIMEDIA);
+        if (ids.isEmpty()) {
+            return List.of();
+        }
+        return requests.findStudios(ids).stream()
+                .map(studio -> new MediaStudio(studio.getId(), studio.getName()))
+                .toList();
     }
 
     @Transactional
@@ -74,6 +97,7 @@ public class MediaBoardService {
         requests.saveAndFlush(request);
         audit.log(AuditEvent.changed(actor, "media_request.status_changed", ENTITY, id,
                 Map.of("status", before), Map.of("status", request.getStatus())));
+        syncSubmission(request, target, actor);
         if (target == MediaBoardStatus.DELIVERED) {
             notifySubmitter(request);
         }
@@ -127,6 +151,19 @@ public class MediaBoardService {
                         "dateChanged", dateChanged,
                         "descriptionChanged", descriptionChanged)));
         return view(request);
+    }
+
+    private void syncSubmission(MediaRequest request, MediaBoardStatus target, Actor actor) {
+        UUID briefId = request.getBriefId();
+        if (briefId == null) {
+            return;
+        }
+        // The submission is only finished once none of its media requests is still open.
+        boolean finished = target == MediaBoardStatus.DELIVERED
+                && !requests.existsByBriefIdAndIdNotAndStatusNotIn(
+                        briefId, request.getId(), List.of("DELIVERED", "COMPLETED", "CANCELLED"));
+        progress.advance(briefId,
+                finished ? SubmissionStage.COMPLETED : SubmissionStage.IN_PROGRESS, actor.email());
     }
 
     private MediaRequest lock(UUID id) {

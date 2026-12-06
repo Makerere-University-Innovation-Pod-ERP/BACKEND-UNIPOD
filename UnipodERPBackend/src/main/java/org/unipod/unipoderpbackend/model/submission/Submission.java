@@ -680,6 +680,24 @@ public class Submission {
         this.updatedAt = time;
     }
 
+    /**
+     * Follows the department's work on a service request. Service requests are not reviewed like
+     * briefs, so they go from forwarded to in progress and then completed. Returns false when there
+     * is nothing to change.
+     */
+    public boolean progressServiceRequest(SubmissionStage nextStage, Instant time) {
+        boolean validTransition = category == SubmissionCategory.SERVICE_REQUEST
+                && ((nextStage == SubmissionStage.IN_PROGRESS && stage == SubmissionStage.FORWARDED)
+                || (nextStage == SubmissionStage.COMPLETED
+                && (stage == SubmissionStage.FORWARDED || stage == SubmissionStage.IN_PROGRESS)));
+        if (!validTransition) {
+            return false;
+        }
+        this.stage = nextStage;
+        this.updatedAt = time;
+        return true;
+    }
+
     public void transitionTo(SubmissionStage nextStage, Instant time) {
         boolean validTransition = switch (stage) {
             case SUBMITTED -> nextStage == SubmissionStage.FORWARDED;

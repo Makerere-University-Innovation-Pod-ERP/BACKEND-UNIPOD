@@ -1,12 +1,15 @@
 package org.unipod.unipoderpbackend.controller.media;
 
 import jakarta.validation.Valid;
+import java.util.List;
 import java.util.UUID;
+import org.unipod.unipoderpbackend.dto.media.MediaStudio;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -32,6 +35,12 @@ public class MediaBoardEditController {
     public MediaBoardEditController(MediaBoardService board, CurrentActor currentActor) {
         this.board = board;
         this.currentActor = currentActor;
+    }
+
+    @GetMapping("/studios")
+    @PreAuthorize(MANAGE_ROLES)
+    public List<MediaStudio> studios(Authentication authentication) {
+        return board.studios(currentActor.from(authentication));
     }
 
     @PatchMapping("/{id}/status")

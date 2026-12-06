@@ -9272,6 +9272,43 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+  /operations/media/requests/studios:
+    get:
+      tags:
+      - Media
+      operationId: listMediaStudios
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: Studios a media request can be assigned to
+      description: 'The facilities of the Multimedia department, by name. Empty when none are set up. A department
+
+        coordinator must belong to the Multimedia department.
+
+        '
+      responses:
+        '200':
+          description: Multimedia studios
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required:
+                  - id
+                  - name
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    name:
+                      type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /operations/media/requests/{id}/status:
     patch:
       tags:

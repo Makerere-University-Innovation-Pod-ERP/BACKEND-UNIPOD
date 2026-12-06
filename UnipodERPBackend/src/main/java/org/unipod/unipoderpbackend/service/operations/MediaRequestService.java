@@ -274,14 +274,17 @@ public class MediaRequestService {
         if (mr.getBriefId() != null) {
             submission = submissions.findByIdForUpdate(mr.getBriefId())
                     .orElseThrow(() -> new OperationsNotFoundException("Submission not found."));
-            if (submission.getStage() != SubmissionStage.IN_PROGRESS) {
+            if (submission.getStage() != SubmissionStage.IN_PROGRESS
+                    && submission.getStage() != SubmissionStage.COMPLETED) {
                 throw new OperationsConflictException("INVALID_SUBMISSION_TRANSITION",
                         "The linked submission must be in progress before media delivery can complete it.");
             }
         }
         mr.complete(now);
         mediaRequests.saveAndFlush(mr);
+        // The media board completes a service request itself when it is delivered.
         if (submission != null
+                && submission.getStage() != SubmissionStage.COMPLETED
                 && !mediaRequests.existsByBriefIdAndIdNotAndStatusNotIn(
                         submission.getId(), mr.getId(), List.of("COMPLETED", "CANCELLED"))) {
             caseFiles.transition(
