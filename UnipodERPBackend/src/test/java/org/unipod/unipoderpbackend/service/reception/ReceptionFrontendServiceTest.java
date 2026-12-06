@@ -8,6 +8,8 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.unipod.unipoderpbackend.dto.reception.frontend.ReceptionWalkInAccountRequest;
@@ -21,6 +23,8 @@ import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionCategory;
 import org.unipod.unipoderpbackend.model.submission.SubmissionDocument;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
+import org.unipod.unipoderpbackend.model.submission.MissingItem;
+import org.unipod.unipoderpbackend.model.submission.MissingItemStatus;
 import org.unipod.unipoderpbackend.repository.auth.ApiUserRepository;
 import org.unipod.unipoderpbackend.repository.auth.UserProfileRepository;
 import org.unipod.unipoderpbackend.repository.sector.SectorRepository;
@@ -191,6 +195,57 @@ class ReceptionFrontendServiceTest {
         assertEquals(1, response.documents().size());
         assertEquals("application/pdf", response.documents().get(0).contentType());
         assertEquals("project-brief.pdf", response.documents().get(0).originalFilename());
+    }
+
+    @Test
+    void homeMissingCounterMatchesTheMissingDocumentsQueue() {
+        UUID awaitingInformationId = UUID.randomUUID();
+        UUID submittedWithMissingItemId = UUID.randomUUID();
+        Submission awaitingInformation = activeSubmission(
+                awaitingInformationId,
+                SubmissionStage.AWAITING_INFORMATION
+        );
+        Submission submittedWithMissingItem = activeSubmission(
+                submittedWithMissingItemId,
+                SubmissionStage.SUBMITTED
+        );
+        var auth = new UsernamePasswordAuthenticationToken(
+                "receptionist",
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_RECEPTIONIST"))
+        );
+        when(submissions.findAllByStageInOrderByUpdatedAtDescIdAsc(
+                org.mockito.ArgumentMatchers.anyCollection(),
+                org.mockito.ArgumentMatchers.any(Pageable.class)
+        )).thenReturn(new PageImpl<>(List.of(awaitingInformation, submittedWithMissingItem)));
+        when(missingItems.findAllBySubmissionIdAndStatusOrderByRequestedAtAscIdAsc(
+                awaitingInformationId,
+                MissingItemStatus.OPEN
+        )).thenReturn(List.of());
+        when(missingItems.findAllBySubmissionIdAndStatusOrderByRequestedAtAscIdAsc(
+                submittedWithMissingItemId,
+                MissingItemStatus.OPEN
+        )).thenReturn(List.of(mock(MissingItem.class)));
+
+        var home = service.home(null, auth);
+        var missingDocuments = service.missingDocuments(null, auth);
+
+        assertEquals(1, home.counters().missingDocuments());
+        assertEquals(missingDocuments.size(), home.counters().missingDocuments());
+    }
+
+    private static Submission activeSubmission(UUID id, SubmissionStage stage) {
+        Submission submission = mock(Submission.class);
+        when(submission.getId()).thenReturn(id);
+        when(submission.getTitle()).thenReturn("Brief");
+        when(submission.getCategory()).thenReturn(SubmissionCategory.GENERAL);
+        when(submission.getStage()).thenReturn(stage);
+        when(submission.getSubmitterName()).thenReturn("Submitter");
+        when(submission.getSubmitterEmail()).thenReturn("submitter@example.test");
+        when(submission.getCreatedAt()).thenReturn(NOW);
+        when(submission.getSubmittedAt()).thenReturn(NOW);
+        when(submission.getUpdatedAt()).thenReturn(NOW);
+        return submission;
     }
 
     private static ApiUser user(String email) {
