@@ -45,7 +45,6 @@ import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
 @AutoConfigureMockMvc
 class ReviewAuditConcurrencyTest {
     private static final String COORDINATOR = "concurrent-coord@example.test";
-    private static final String OFFICER = "concurrent-officer@example.test";
 
     @Autowired
     private MockMvc mockMvc;
@@ -80,7 +79,6 @@ class ReviewAuditConcurrencyTest {
                     """, brief);
             jdbcTemplate.update("DELETE FROM review_assignments WHERE brief_id = ?", brief);
             jdbcTemplate.update("DELETE FROM review_settings WHERE brief_id = ?", brief);
-            jdbcTemplate.update("DELETE FROM fact_finding_checks WHERE brief_id = ?", brief);
             jdbcTemplate.update("DELETE FROM submissions WHERE id = ?", brief);
         }
         for (String email : emails) {
@@ -88,20 +86,6 @@ class ReviewAuditConcurrencyTest {
         }
         briefs.clear();
         emails.clear();
-    }
-
-    @RepeatedTest(3)
-    void concurrentFirstDraftsGiveOneSuccessAndOneAuditRow() throws Exception {
-        UUID brief = brief(SubmissionStage.IN_FACT_FINDING, false);
-        Callable<Integer> save = () -> mockMvc.perform(put("/cases/{id}/fact-finding", brief)
-                        .with(user(OFFICER).roles("FACT_FINDING_OFFICER"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"titleClear\":true}"))
-                .andReturn().getResponse().getStatus();
-
-        assertEquals(List.of(200, 422), concurrently(save, save));
-        assertEquals(1, auditRows(brief, "submission.fact_finding_saved"));
-        assertEquals(1, auditRows(brief, null));
     }
 
     @RepeatedTest(3)
@@ -183,8 +167,7 @@ class ReviewAuditConcurrencyTest {
             brief.register("CASE-AR-" + UUID.randomUUID().toString().substring(0, 8),
                     Instant.parse("2026-11-01T09:00:00Z"), "receptionist@example.test");
             Instant time = Instant.parse("2026-11-01T10:00:00Z");
-            for (SubmissionStage stage : List.of(
-                    SubmissionStage.FORWARDED, SubmissionStage.IN_FACT_FINDING, SubmissionStage.IN_REVIEW)) {
+            for (SubmissionStage stage : List.of(SubmissionStage.FORWARDED, SubmissionStage.IN_REVIEW)) {
                 brief.transitionTo(stage, time);
                 if (stage == target) {
                     break;

@@ -29,7 +29,7 @@ import org.unipod.unipoderpbackend.repository.partner.PartnerRepository;
 @Transactional
 class PartnerMouRenewalApiIntegrationTest {
     private static final String[] NON_MANAGE_ROLES = {
-            "INNOVATION_COORDINATOR", "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER",
+            "INNOVATION_COORDINATOR", "RECEPTIONIST", "REVIEWER",
             "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER", "SUBMITTER"
     };
 

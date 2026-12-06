@@ -30,7 +30,7 @@ import org.unipod.unipoderpbackend.repository.partner.PartnerRepository;
 class PartnerApiIntegrationTest {
     private static final String[] READ_ROLES = {
             "ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "INNOVATION_COORDINATOR", "RECEPTIONIST",
-            "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER"
+            "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER"
     };
 
     @Autowired

@@ -40,7 +40,7 @@ public class DocumentUploadController {
 
     @PostMapping(path = "/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'SUBMITTER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'SUBMITTER')")
     public DocumentResponse upload(
             @PathVariable UUID id,
             @RequestParam("name") @NotBlank @Size(max = 255) String name,
@@ -61,7 +61,7 @@ public class DocumentUploadController {
     }
 
     @GetMapping("/{documentId}/file")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST')")
     public ResponseEntity<StreamingResponseBody> download(
             @PathVariable UUID id,
             @PathVariable UUID documentId

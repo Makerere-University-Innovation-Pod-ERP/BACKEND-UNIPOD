@@ -292,7 +292,7 @@ class ReviewApiIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "FACT_FINDING_OFFICER", "REVIEWER", "SUBMITTER", "RECEPTIONIST",
+            "REVIEWER", "SUBMITTER", "RECEPTIONIST",
             "SECTOR_OFFICER", "IP_LIAISON", "OBSERVER"
     })
     void otherRolesAreForbiddenOnBothEndpoints(String role) throws Exception {

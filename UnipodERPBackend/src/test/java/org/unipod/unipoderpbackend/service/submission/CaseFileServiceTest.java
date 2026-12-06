@@ -39,7 +39,6 @@ import org.unipod.unipoderpbackend.repository.submission.NotificationOutbox;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionDocumentRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
-import org.unipod.unipoderpbackend.service.factfinding.FactFindingGuard;
 import org.unipod.unipoderpbackend.service.sector.SectorService;
 import org.unipod.unipoderpbackend.util.CaseCodeGenerator;
 
@@ -64,7 +63,6 @@ class CaseFileServiceTest {
     private final CaseStageHistoryRepository history = mock(CaseStageHistoryRepository.class);
     private final MissingItemRepository missingItems = mock(MissingItemRepository.class);
     private final CaseFileEnrichmentProvider enrichment = mock(CaseFileEnrichmentProvider.class);
-    private final FactFindingGuard factFindingGuard = mock(FactFindingGuard.class);
     private final ReceptionChecklistService receptionChecklists = mock(ReceptionChecklistService.class);
     private final NotificationOutbox notificationOutbox = mock(NotificationOutbox.class);
     private final SectorService sectorsCatalog = mock(SectorService.class);
@@ -75,7 +73,7 @@ class CaseFileServiceTest {
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
     private final CaseFileService service = new CaseFileService(
-            submissions, documents, history, missingItems, enrichment, factFindingGuard,
+            submissions, documents, history, missingItems, enrichment,
             receptionChecklists, notificationOutbox, sectorsCatalog, caseCodeGenerator, audit,
             refinementRequests, sectorMembers, events, clock
     );
@@ -87,7 +85,7 @@ class CaseFileServiceTest {
                 CASE_ID, SubmissionCategory.GENERAL, "Title", "Purpose", "Problem",
                 "owner", "owner", null, null, null, null, NOW.minusSeconds(60)
         );
-        ReflectionTestUtils.setField(submission, "stage", SubmissionStage.IN_FACT_FINDING);
+        ReflectionTestUtils.setField(submission, "stage", SubmissionStage.FORWARDED);
         ReflectionTestUtils.setField(submission, "version", 4L);
         when(enrichment.reviewPanel(CASE_ID)).thenReturn(
                 new CaseFileEnrichmentProvider.ReviewPanel(
@@ -103,14 +101,13 @@ class CaseFileServiceTest {
     }
 
     @Test
-    void coordinatorCanMoveCaseOutOfFactFindingAndHistoryKeepsNote() {
+    void coordinatorCanMoveForwardedCaseStraightToReviewAndHistoryKeepsNote() {
         Authentication coordinator = authentication("coordinator", "ROLE_INNOVATION_COORDINATOR");
         when(submissions.findByIdForUpdate(CASE_ID)).thenReturn(Optional.of(submission));
-        when(factFindingGuard.isComplete(CASE_ID)).thenReturn(true);
 
         var result = service.transition(
                 CASE_ID,
-                new CaseTransitionRequest(CaseStage.IN_REVIEW, "Checklist complete", null, null, 4L),
+                new CaseTransitionRequest(CaseStage.IN_REVIEW, "Reviewers lined up", null, null, 4L),
                 coordinator
         );
 
@@ -119,31 +116,37 @@ class CaseFileServiceTest {
         assertEquals(NOW, result.submission().updatedAt());
         var savedHistory = forClass(org.unipod.unipoderpbackend.model.submission.CaseStageHistory.class);
         verify(history).save(savedHistory.capture());
-        assertEquals("Checklist complete", savedHistory.getValue().getNote());
+        assertEquals("Reviewers lined up", savedHistory.getValue().getNote());
         verify(submissions).flush();
     }
 
     @Test
-    void reviewTransitionIsBlockedUntilFactFindingIsComplete() {
+    void forwardedCaseOffersReviewWithoutAFactFindingStep() {
         Authentication coordinator = authentication("coordinator", "ROLE_INNOVATION_COORDINATOR");
-        when(submissions.findByIdForUpdate(CASE_ID)).thenReturn(Optional.of(submission));
-        when(factFindingGuard.isComplete(CASE_ID)).thenReturn(false);
+        when(submissions.findVisibleById(CASE_ID, "ALL", "coordinator"))
+                .thenReturn(Optional.of(submission));
 
-        SubmissionConflictException exception = assertThrows(SubmissionConflictException.class,
-                () -> service.transition(
-                        CASE_ID,
-                        new CaseTransitionRequest(CaseStage.IN_REVIEW, null, null, null, 4L),
-                        coordinator
-                ));
-
-        assertEquals("A completed fact-finding check is required before moving this case to review.",
-                exception.getMessage());
-        assertEquals(SubmissionStage.IN_FACT_FINDING, submission.getStage());
-        verify(submissions, org.mockito.Mockito.never()).flush();
+        assertEquals(
+                List.of(CaseStage.READY_FOR_REVIEW, CaseStage.IN_REVIEW, CaseStage.IMPROVEMENT_REQUESTED),
+                service.allowedTransitions(CASE_ID, coordinator).allowedTransitions()
+        );
     }
 
     @Test
-    void coordinatorCanRequestRefinementDuringFactFindingWithoutACompletedCheck() {
+    void forwardedCaseCannotBeMovedIntoFactFinding() {
+        Authentication coordinator = authentication("coordinator", "ROLE_INNOVATION_COORDINATOR");
+        when(submissions.findByIdForUpdate(CASE_ID)).thenReturn(Optional.of(submission));
+
+        assertThrows(SubmissionConflictException.class, () -> service.transition(
+                CASE_ID,
+                new CaseTransitionRequest(CaseStage.IN_FACT_FINDING, null, null, null, 4L),
+                coordinator
+        ));
+        assertEquals(SubmissionStage.FORWARDED, submission.getStage());
+    }
+
+    @Test
+    void coordinatorCanRequestRefinementOnAForwardedCase() {
         Authentication coordinator = authentication("coordinator", "ROLE_INNOVATION_COORDINATOR");
         when(submissions.findByIdForUpdate(CASE_ID)).thenReturn(Optional.of(submission));
 
@@ -161,64 +164,32 @@ class CaseFileServiceTest {
 
         assertEquals(SubmissionStage.IMPROVEMENT_REQUESTED, result.submission().stage());
         assertEquals(CaseStage.IMPROVEMENT_REQUESTED, result.currentStage());
-        verify(factFindingGuard, org.mockito.Mockito.never()).isComplete(any());
     }
 
     @Test
-    void factFindingOfficerCanMarkCaseReadyForReviewAfterCompletedCheck() {
-        Authentication officer = authentication("officer", "ROLE_FACT_FINDING_OFFICER");
+    void legacyFactFindingCaseCanStillMoveToReview() {
+        Authentication coordinator = authentication("coordinator", "ROLE_INNOVATION_COORDINATOR");
+        ReflectionTestUtils.setField(submission, "stage", SubmissionStage.IN_FACT_FINDING);
         when(submissions.findByIdForUpdate(CASE_ID)).thenReturn(Optional.of(submission));
-        when(factFindingGuard.isComplete(CASE_ID)).thenReturn(true);
 
         var result = service.transition(
                 CASE_ID,
-                new CaseTransitionRequest(CaseStage.READY_FOR_REVIEW, "Check complete", null, null, 4L),
-                officer
+                new CaseTransitionRequest(CaseStage.READY_FOR_REVIEW, null, null, null, 4L),
+                coordinator
         );
 
         assertEquals(SubmissionStage.READY_FOR_REVIEW, result.submission().stage());
-        assertEquals(CaseStage.READY_FOR_REVIEW, result.currentStage());
-        verify(history).save(any());
-        verify(submissions).flush();
     }
 
     @Test
-    void factFindingOfficerCanRequestMoreInformation() {
-        Authentication officer = authentication("officer", "ROLE_FACT_FINDING_OFFICER");
+    void receptionistCannotMoveAForwardedCase() {
+        Authentication receptionist = authentication("reception", "ROLE_RECEPTIONIST");
         when(submissions.findByIdForUpdate(CASE_ID)).thenReturn(Optional.of(submission));
 
-        var result = service.transition(
-                CASE_ID,
-                new CaseTransitionRequest(
-                        CaseStage.IMPROVEMENT_REQUESTED,
-                        "Missing evidence",
-                        LocalDate.of(2026, 11, 15),
-                        List.of("Upload missing evidence"),
-                        4L
-                ),
-                officer
-        );
-
-        assertEquals(SubmissionStage.IMPROVEMENT_REQUESTED, result.submission().stage());
-        verify(factFindingGuard, org.mockito.Mockito.never()).isComplete(any());
-    }
-
-    @Test
-    void factFindingOfficerStartsFactFindingFromForwardedInsteadOfSkippingIt() {
-        Authentication officer = authentication("officer", "ROLE_FACT_FINDING_OFFICER");
-        ReflectionTestUtils.setField(submission, "stage", SubmissionStage.FORWARDED);
-        when(submissions.findVisibleById(CASE_ID, "ALL", "officer"))
-                .thenReturn(Optional.of(submission));
-        when(submissions.findByIdForUpdate(CASE_ID)).thenReturn(Optional.of(submission));
-
-        assertEquals(
-                List.of(CaseStage.IN_FACT_FINDING),
-                service.allowedTransitions(CASE_ID, officer).allowedTransitions()
-        );
         assertThrows(AccessDeniedException.class, () -> service.transition(
                 CASE_ID,
-                new CaseTransitionRequest(CaseStage.IMPROVEMENT_REQUESTED, "Skip fact finding", null, null, 4L),
-                officer
+                new CaseTransitionRequest(CaseStage.READY_FOR_REVIEW, null, null, null, 4L),
+                receptionist
         ));
         assertEquals(SubmissionStage.FORWARDED, submission.getStage());
     }
@@ -242,20 +213,6 @@ class CaseFileServiceTest {
         );
 
         assertEquals(SubmissionStage.IMPROVEMENT_REQUESTED, result.submission().stage());
-        verify(factFindingGuard, org.mockito.Mockito.never()).isComplete(any());
-    }
-
-    @Test
-    void factFindingOfficerCannotMoveCaseFromOtherStages() {
-        Authentication officer = authentication("officer", "ROLE_FACT_FINDING_OFFICER");
-        ReflectionTestUtils.setField(submission, "stage", SubmissionStage.SUBMITTED);
-        when(submissions.findByIdForUpdate(CASE_ID)).thenReturn(Optional.of(submission));
-
-        assertThrows(AccessDeniedException.class, () -> service.transition(
-                CASE_ID,
-                new CaseTransitionRequest(CaseStage.FORWARDED, null, null, null, 4L),
-                officer
-        ));
     }
 
     @Test
@@ -350,11 +307,10 @@ class CaseFileServiceTest {
     }
 
     @Test
-    void coordinatorCanAcceptResubmittedCaseAfterCompletedFactFinding() {
+    void coordinatorCanAcceptResubmittedCase() {
         Authentication coordinator = authentication("coordinator", "ROLE_INNOVATION_COORDINATOR");
         ReflectionTestUtils.setField(submission, "stage", SubmissionStage.RESUBMITTED);
         when(submissions.findByIdForUpdate(CASE_ID)).thenReturn(Optional.of(submission));
-        when(factFindingGuard.isComplete(CASE_ID)).thenReturn(true);
 
         var result = service.transition(
                 CASE_ID,
@@ -363,24 +319,6 @@ class CaseFileServiceTest {
         );
 
         assertEquals(SubmissionStage.IN_REVIEW, result.submission().stage());
-        verify(factFindingGuard).isComplete(CASE_ID);
-    }
-
-    @Test
-    void coordinatorCannotAcceptResubmittedCaseWithoutCompletedFactFinding() {
-        Authentication coordinator = authentication("coordinator", "ROLE_INNOVATION_COORDINATOR");
-        ReflectionTestUtils.setField(submission, "stage", SubmissionStage.RESUBMITTED);
-        when(submissions.findByIdForUpdate(CASE_ID)).thenReturn(Optional.of(submission));
-        when(factFindingGuard.isComplete(CASE_ID)).thenReturn(false);
-
-        assertThrows(SubmissionConflictException.class, () -> service.transition(
-                CASE_ID,
-                new CaseTransitionRequest(CaseStage.IN_REVIEW, "Version accepted", null, null, 4L),
-                coordinator
-        ));
-
-        assertEquals(SubmissionStage.RESUBMITTED, submission.getStage());
-        verify(submissions, org.mockito.Mockito.never()).flush();
     }
 
     @Test
@@ -517,7 +455,7 @@ class CaseFileServiceTest {
     }
 
     @Test
-    void confirmedOutcomeCannotReturnToFactFinding() {
+    void confirmedOutcomeCannotReturnToForwarded() {
         Authentication coordinator = authentication("coordinator", "ROLE_INNOVATION_COORDINATOR");
         ReflectionTestUtils.setField(submission, "stage", SubmissionStage.CONFIRMED_AS_PROJECT);
         when(submissions.findVisibleById(CASE_ID, "ALL", "coordinator"))
@@ -532,7 +470,7 @@ class CaseFileServiceTest {
                 SubmissionConflictException.class,
                 () -> service.transition(
                         CASE_ID,
-                        new CaseTransitionRequest(CaseStage.IN_FACT_FINDING, null, null, null, 4L),
+                        new CaseTransitionRequest(CaseStage.FORWARDED, null, null, null, 4L),
                         coordinator
                 )
         );
@@ -676,7 +614,7 @@ class CaseFileServiceTest {
                 "A destination department is required to confirm a project.",
                 exception.getMessage()
         );
-        assertEquals(SubmissionStage.IN_FACT_FINDING, submission.getStage());
+        assertEquals(SubmissionStage.FORWARDED, submission.getStage());
         verify(notificationOutbox, org.mockito.Mockito.never()).recordForwarded(any());
     }
 
@@ -807,7 +745,7 @@ class CaseFileServiceTest {
         assertFalse(capabilities.saveOutcome().enabled());
         assertFalse(capabilities.updateDocumentStatus().enabled());
         assertEquals(
-                "Only an Administrator, Innovation Coordinator or Fact-Finding Officer can change this case.",
+                "Only an Administrator or Innovation Coordinator can change this case.",
                 capabilities.nextStep().reason()
         );
         assertEquals(List.of(), service.allowedTransitions(CASE_ID, reviewer).allowedTransitions());

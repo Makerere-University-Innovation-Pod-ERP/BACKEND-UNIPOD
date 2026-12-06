@@ -224,10 +224,24 @@ public class ReceptionFrontendService {
         List<ReceptionDocumentResponse> docRes = docs.stream().map(d -> {
             String st = d.getStatus() == null ? "ATTACHED" : d.getStatus().name();
             String mapped = "MISSING".equalsIgnoreCase(st) ? "MISSING" : "ATTACHED";
-            return new ReceptionDocumentResponse(d.getId().toString(), nz(d.getName()), mapped);
+            return new ReceptionDocumentResponse(
+                    d.getId().toString(),
+                    nz(d.getName()),
+                    mapped,
+                    d.getContentType(),
+                    d.getOriginalFilename()
+            );
         }).collect(Collectors.toList());
         for (MissingItem mi : open) {
-            if (mi.getKind() == MissingItemKind.DOCUMENT) docRes.add(new ReceptionDocumentResponse("missing-" + mi.getId(), nz(mi.getLabel()), "MISSING"));
+            if (mi.getKind() == MissingItemKind.DOCUMENT) {
+                docRes.add(new ReceptionDocumentResponse(
+                        "missing-" + mi.getId(),
+                        nz(mi.getLabel()),
+                        "MISSING",
+                        null,
+                        null
+                ));
+            }
         }
         List<ReceptionChecklistItemResponse> checklist = check.items().stream().map(i -> new ReceptionChecklistItemResponse(i.key(), nz(i.label()), i.checked())).toList();
         ReceptionOpenRequestResponse openReq = null;

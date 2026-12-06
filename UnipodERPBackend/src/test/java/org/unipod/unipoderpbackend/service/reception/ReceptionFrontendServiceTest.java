@@ -3,16 +3,24 @@ package org.unipod.unipoderpbackend.service.reception;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.unipod.unipoderpbackend.dto.reception.frontend.ReceptionWalkInAccountRequest;
+import org.unipod.unipoderpbackend.dto.submission.ReceptionCheckResponse;
 import org.unipod.unipoderpbackend.exception.submission.InvalidSubmissionException;
 import org.unipod.unipoderpbackend.model.auth.AccountKind;
 import org.unipod.unipoderpbackend.model.auth.ApiUser;
 import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
 import org.unipod.unipoderpbackend.model.auth.UserProfile;
+import org.unipod.unipoderpbackend.model.submission.Submission;
+import org.unipod.unipoderpbackend.model.submission.SubmissionCategory;
+import org.unipod.unipoderpbackend.model.submission.SubmissionDocument;
+import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
 import org.unipod.unipoderpbackend.repository.auth.ApiUserRepository;
 import org.unipod.unipoderpbackend.repository.auth.UserProfileRepository;
 import org.unipod.unipoderpbackend.repository.sector.SectorRepository;
@@ -133,6 +141,56 @@ class ReceptionFrontendServiceTest {
                 () -> service.walkInAccount(new ReceptionWalkInAccountRequest("public", null, email))
         );
         verifyNoInteractions(authentication);
+    }
+
+    @Test
+    void includesStoredFileMetadataInBriefDocuments() {
+        UUID submissionId = UUID.randomUUID();
+        UUID documentId = UUID.randomUUID();
+        UUID sectorId = UUID.randomUUID();
+        var auth = new UsernamePasswordAuthenticationToken(
+                "receptionist",
+                null,
+                List.of(new SimpleGrantedAuthority("ROLE_RECEPTIONIST"))
+        );
+        Submission submission = mock(Submission.class);
+        when(submission.getId()).thenReturn(submissionId);
+        when(submission.getCategory()).thenReturn(SubmissionCategory.GENERAL);
+        when(submission.getStage()).thenReturn(SubmissionStage.SUBMITTED);
+        when(submission.getTitle()).thenReturn("Brief");
+        when(submission.getSubmitterName()).thenReturn("Submitter");
+        when(submission.getSubmitterEmail()).thenReturn("submitter@example.test");
+        when(submission.getPurpose()).thenReturn("Purpose");
+        when(submission.getProblemAddressed()).thenReturn("Problem");
+        when(submission.getResponsibleSectorId()).thenReturn(sectorId);
+        when(submission.getResponsibleSectorName()).thenReturn("Innovation");
+        when(submission.getSubmittedAt()).thenReturn(NOW);
+        when(submission.getCreatedAt()).thenReturn(NOW);
+        when(submission.getUpdatedAt()).thenReturn(NOW);
+
+        SubmissionDocument document = mock(SubmissionDocument.class);
+        when(document.getId()).thenReturn(documentId);
+        when(document.getName()).thenReturn("Project brief");
+        when(document.getContentType()).thenReturn("application/pdf");
+        when(document.getOriginalFilename()).thenReturn("project-brief.pdf");
+        when(submissions.findVisibleById(submissionId, "ALL", "receptionist"))
+                .thenReturn(Optional.of(submission));
+        when(documents.findAllBySubmissionIdOrderByCreatedAtAscIdAsc(submissionId))
+                .thenReturn(List.of(document));
+        when(missingItems.findAllBySubmissionIdAndStatusOrderByRequestedAtAscIdAsc(
+                submissionId,
+                org.unipod.unipoderpbackend.model.submission.MissingItemStatus.OPEN
+        )).thenReturn(List.of());
+        when(checklist.get(submissionId, auth)).thenReturn(
+                new ReceptionCheckResponse(submissionId, true, 0, 0, List.of())
+        );
+        when(history.findAllBySubmissionIdOrderByChangedAtAsc(submissionId)).thenReturn(List.of());
+
+        var response = service.get(submissionId, auth);
+
+        assertEquals(1, response.documents().size());
+        assertEquals("application/pdf", response.documents().get(0).contentType());
+        assertEquals("project-brief.pdf", response.documents().get(0).originalFilename());
     }
 
     private static ApiUser user(String email) {

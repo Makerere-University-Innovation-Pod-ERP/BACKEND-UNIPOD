@@ -73,7 +73,7 @@ class ReviewRoundServiceTest {
                 Clock.systemUTC());
         StartReviewRoundRequest request = new StartReviewRoundRequest(ReviewMode.PARALLEL, 1, null, 0L);
 
-        for (String role : List.of("ROLE_REVIEWER", "ROLE_SUBMITTER", "ROLE_FACT_FINDING_OFFICER")) {
+        for (String role : List.of("ROLE_REVIEWER", "ROLE_SUBMITTER", "ROLE_RECEPTIONIST")) {
             assertThrows(AccessDeniedException.class, () -> service.start(UUID.randomUUID(), request,
                     new TestingAuthenticationToken("someone@example.test", null, role)));
         }

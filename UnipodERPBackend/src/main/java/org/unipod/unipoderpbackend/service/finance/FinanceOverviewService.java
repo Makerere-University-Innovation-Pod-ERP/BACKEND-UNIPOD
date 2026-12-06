@@ -279,7 +279,7 @@ public class FinanceOverviewService {
     private static String label(DashboardPipelineStage stage) {
         return switch (stage) {
             case INTAKE -> "Intake";
-            case FACT_FINDING -> "Fact-finding";
+            case FORWARDED -> "Forwarded to department";
             case UNDER_REVIEW -> "Under review";
             case REFINEMENT_REQUESTED -> "Refinement requested";
             case FURTHER_HANDLING -> "Further handling";

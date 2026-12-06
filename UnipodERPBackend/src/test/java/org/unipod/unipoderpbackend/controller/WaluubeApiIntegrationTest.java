@@ -462,7 +462,6 @@ class WaluubeApiIntegrationTest {
         var receptionist = user("reception-revision-" + UUID.randomUUID()).roles("RECEPTIONIST");
         var coordinator = user("coordinator-revision-" + UUID.randomUUID())
                 .roles("INNOVATION_COORDINATOR");
-        var officer = user("officer-revision-" + UUID.randomUUID()).roles("FACT_FINDING_OFFICER");
 
         String created = mockMvc.perform(post("/submissions")
                         .with(receptionist)
@@ -498,27 +497,11 @@ class WaluubeApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.stage").value("FORWARDED"));
 
-        // A fact-finding officer starts fact-finding from FORWARDED; requesting
-        // improvement before that is not offered and is rejected as a role error
-        // rather than a 409 from the domain transition map.
-        mockMvc.perform(get("/cases/{id}/transitions/allowed", id).with(officer))
+        // There is no fact-finding step: a coordinator can move a forwarded
+        // brief to review or request improvement straight away.
+        mockMvc.perform(get("/cases/{id}/transitions/allowed", id).with(coordinator))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.allowedTransitions.length()").value(1))
-                .andExpect(jsonPath("$.allowedTransitions[0]").value("IN_FACT_FINDING"));
-        mockMvc.perform(post("/cases/{id}/transitions", id)
-                        .with(officer)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"to_stage\":\"IMPROVEMENT_REQUESTED\",\"note\":"
-                                + "\"Skip fact finding\",\"version\":"
-                                + caseVersion(id, coordinator) + "}"))
-                .andExpect(status().isForbidden());
-
-        mockMvc.perform(post("/cases/{id}/transitions", id)
-                        .with(coordinator)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"to_stage\":\"IN_FACT_FINDING\",\"version\":"
-                                + caseVersion(id, coordinator) + "}"))
-                .andExpect(status().isOk());
+                .andExpect(jsonPath("$.allowedTransitions[0]").value("READY_FOR_REVIEW"));
         mockMvc.perform(post("/cases/{id}/transitions", id)
                         .with(coordinator)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -845,7 +828,7 @@ class WaluubeApiIntegrationTest {
         String documentId = documentIdMatcher.group(1);
 
         mockMvc.perform(post("/submissions/{id}/missing-items", id)
-                        .with(user("officer").roles("FACT_FINDING_OFFICER"))
+                        .with(user("reception").roles("RECEPTIONIST"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -900,7 +883,7 @@ class WaluubeApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.allowedTransitions").isEmpty());
         mockMvc.perform(post("/cases/{id}/transitions", id)
-                        .with(user("officer").roles("FACT_FINDING_OFFICER"))
+                        .with(user("reception").roles("RECEPTIONIST"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"to_stage":"FORWARDED","version":3}
@@ -953,7 +936,7 @@ class WaluubeApiIntegrationTest {
                         .with(user("coordinator").roles("INNOVATION_COORDINATOR"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
-                                {"to_stage":"IN_FACT_FINDING","version":-1}
+                                {"to_stage":"READY_FOR_REVIEW","version":-1}
                                 """))
                 .andExpect(status().isUnprocessableContent());
         mockMvc.perform(put("/cases/{id}/outcome", id)
@@ -1028,13 +1011,8 @@ class WaluubeApiIntegrationTest {
         Matcher versionMatcher = Pattern.compile("\"version\":(\\d+)").matcher(forwarded);
         assertTrue(versionMatcher.find(), "Forward response should include the current version.");
         long version = Long.parseLong(versionMatcher.group(1));
-        var officer = user("fact-finding-officer").roles("FACT_FINDING_OFFICER");
-        mockMvc.perform(post("/cases/{id}/transitions", id)
-                        .with(officer)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"to_stage\":\"IN_FACT_FINDING\",\"version\":" + version + "}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.submission.stage").value("IN_FACT_FINDING"));
+        // No fact-finding step: the coordinator asks for improvements straight from FORWARDED.
+        var officer = user("improvement-coordinator").roles("INNOVATION_COORDINATOR");
 
         mockMvc.perform(post("/cases/{id}/refinement-requests", id)
                         .with(officer)
@@ -1165,7 +1143,7 @@ class WaluubeApiIntegrationTest {
     @Test
     void dashboardIsRestrictedToManagersAndCoordinators() throws Exception {
         for (String role : new String[] {
-                "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER",
+                "RECEPTIONIST", "REVIEWER", "SECTOR_OFFICER",
                 "IP_LIAISON", "SUBMITTER", "OBSERVER"
         }) {
             mockMvc.perform(get("/dashboard/overview")
@@ -1235,14 +1213,6 @@ class WaluubeApiIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.stage").value("FORWARDED"))
                 .andExpect(jsonPath("$.version").value(3));
-        mockMvc.perform(post("/cases/{id}/transitions", id)
-                        .with(manager)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"to_stage":"IN_FACT_FINDING","version":3}
-                                """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.submission.version").value(4));
 
         jdbcTemplate.update("UPDATE submissions SET updated_at = CURRENT_TIMESTAMP WHERE id <> ?",
                 UUID.fromString(id));
@@ -1255,11 +1225,11 @@ class WaluubeApiIntegrationTest {
                 .andExpect(jsonPath("$.totalBriefs").isNumber())
                 .andExpect(jsonPath("$.needingImprovement").isNumber())
                 .andExpect(jsonPath("$.completedThisMonth").isNumber())
-                .andExpect(jsonPath("$.pipeline.FACT_FINDING").value(
+                .andExpect(jsonPath("$.pipeline.FORWARDED").value(
                         org.hamcrest.Matchers.greaterThanOrEqualTo(1)))
                 .andExpect(jsonPath("$.needsAttention.length()").value(1))
                 .andExpect(jsonPath("$.needsAttention[0].id").value(id))
-                .andExpect(jsonPath("$.needsAttention[0].reason").value("Fact-finding in progress"))
+                .andExpect(jsonPath("$.needsAttention[0].reason").value("Awaiting reviewer assignment"))
                 .andExpect(jsonPath("$.overdueEquipmentReturns.availability").value("NOT_CONFIGURED"))
                 .andExpect(jsonPath("$.recentActivity.availability").value("AVAILABLE"));
 

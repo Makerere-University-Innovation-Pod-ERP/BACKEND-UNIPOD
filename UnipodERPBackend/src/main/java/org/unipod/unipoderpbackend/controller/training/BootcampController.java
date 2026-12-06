@@ -23,7 +23,7 @@ import org.unipod.unipoderpbackend.service.training.BootcampService;
 @Validated
 public class BootcampController {
     private static final String READ_ROLES = "hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR', "
-            + "'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'REVIEWER', "
+            + "'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'REVIEWER', "
             + "'SECTOR_OFFICER', 'IP_LIAISON', 'FINANCE_OFFICER', 'OBSERVER', 'TELECOMS_DOMAIN_OWNER')";
     private static final String MANAGE_ROLES =
             "hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR', 'TELECOMS_DOMAIN_OWNER')";

@@ -53,10 +53,6 @@ public class AuthorizationPolicy {
                 CASE_EDIT, Scope.ALL,
                 CASE_FORWARD, Scope.ALL
         ));
-        rules.put(ApiUserRole.FACT_FINDING_OFFICER, Map.of(
-                CASE_VIEW, Scope.ALL,
-                CASE_EDIT, Scope.ALL
-        ));
         rules.put(ApiUserRole.REVIEWER, Map.of(
                 CASE_VIEW, Scope.ASSIGNED,
                 CASE_REVIEW, Scope.ASSIGNED

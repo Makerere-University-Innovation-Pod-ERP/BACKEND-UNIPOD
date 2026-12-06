@@ -26,7 +26,7 @@ import org.unipod.unipoderpbackend.service.submission.MissingItemService;
 public class MissingItemController {
     private static final String OPERATIONAL_ROLES =
             "hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', "
-                    + "'FACT_FINDING_OFFICER', 'REVIEWER', 'SECTOR_OFFICER')";
+                    + "'REVIEWER', 'SECTOR_OFFICER')";
 
     private final MissingItemService missingItems;
 
@@ -36,7 +36,7 @@ public class MissingItemController {
 
     @GetMapping("/missing-items")
     @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', "
-            + "'FACT_FINDING_OFFICER', 'REVIEWER', 'SECTOR_OFFICER', 'OBSERVER')")
+            + "'REVIEWER', 'SECTOR_OFFICER', 'OBSERVER')")
     public MissingItemsResponse list(@PathVariable UUID id, Authentication authentication) {
         return missingItems.list(id, authentication);
     }

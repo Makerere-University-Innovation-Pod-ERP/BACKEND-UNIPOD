@@ -19,7 +19,7 @@ import org.unipod.unipoderpbackend.service.improvement.RefinementQueueService;
 @Validated
 public class RefinementQueueController {
     private static final String QUEUE_ROLES =
-            "hasAnyRole('FACT_FINDING_OFFICER', 'INNOVATION_COORDINATOR', 'ADMINISTRATOR')";
+            "hasAnyRole('INNOVATION_COORDINATOR', 'ADMINISTRATOR')";
 
     private final RefinementQueueService queues;
 

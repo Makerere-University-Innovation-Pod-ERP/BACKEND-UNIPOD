@@ -74,7 +74,6 @@ public record CaseFileAggregateResponse(
             boolean canRespondInfo,
             boolean canUploadRevision,
             boolean canReceptionForward,
-            boolean canFactFind,
             boolean canAssignReviewers,
             boolean canRecordDecision,
             boolean canDepartmentRespond,

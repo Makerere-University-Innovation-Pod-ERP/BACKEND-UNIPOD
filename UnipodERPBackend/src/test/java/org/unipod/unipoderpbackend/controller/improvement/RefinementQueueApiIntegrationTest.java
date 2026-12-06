@@ -36,8 +36,6 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
-import org.unipod.unipoderpbackend.model.factfinding.FactFindingCheck;
-import org.unipod.unipoderpbackend.model.factfinding.FactFindingResult;
 import org.unipod.unipoderpbackend.model.improvement.RefinementRequest;
 import org.unipod.unipoderpbackend.model.improvement.RefinementSource;
 import org.unipod.unipoderpbackend.model.improvement.RefinementStatus;
@@ -49,7 +47,6 @@ import org.unipod.unipoderpbackend.model.review.ReviewMode;
 import org.unipod.unipoderpbackend.model.review.ReviewSettings;
 import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
-import org.unipod.unipoderpbackend.repository.factfinding.FactFindingRepository;
 import org.unipod.unipoderpbackend.repository.improvement.RefinementRequestRepository;
 import org.unipod.unipoderpbackend.repository.review.ReviewAssignmentRepository;
 import org.unipod.unipoderpbackend.repository.review.ReviewRepository;
@@ -81,9 +78,6 @@ class RefinementQueueApiIntegrationTest {
 
     @Autowired
     private RefinementRequestRepository requests;
-
-    @Autowired
-    private FactFindingRepository factFinding;
 
     @Autowired
     private ReviewSettingsRepository reviewSettings;
@@ -327,10 +321,9 @@ class RefinementQueueApiIntegrationTest {
     // that a null code maps to a null trackingReference.
 
     @Test
-    void factFindingOfficerAndAdministratorCanRead() throws Exception {
+    void administratorCanRead() throws Exception {
         ask(inReview(), "Improve.", today().plusDays(4));
-        for (RequestPostProcessor reader : List.of(user("officer@example.test").roles("FACT_FINDING_OFFICER"),
-                user("admin@example.test").roles("ADMINISTRATOR"))) {
+        for (RequestPostProcessor reader : List.of(user("admin@example.test").roles("ADMINISTRATOR"))) {
             queue(reader)
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.rows.items", hasSize(1)));
@@ -359,7 +352,7 @@ class RefinementQueueApiIntegrationTest {
     @Test
     void briefsInOtherStagesNeverAppear() throws Exception {
         for (SubmissionStage stage : List.of(SubmissionStage.IN_REVIEW, SubmissionStage.READY_FOR_REVIEW,
-                SubmissionStage.IN_FACT_FINDING, SubmissionStage.CLOSED)) {
+                SubmissionStage.FORWARDED, SubmissionStage.CLOSED)) {
             Submission brief = submissions.saveAndFlush(ImprovementTestBriefs.ownedBy(OWNER, stage, "CASE-QS-"));
             savedRequest(brief, 1, RefinementStatus.OPEN, today().minusDays(2));
             Submission other = submissions.saveAndFlush(ImprovementTestBriefs.ownedBy(OWNER, stage, "CASE-QS-"));
@@ -418,11 +411,6 @@ class RefinementQueueApiIntegrationTest {
         String markedOwner = marker + "@example.test";
         Submission brief = submissions.saveAndFlush(
                 ImprovementTestBriefs.ownedBy(markedOwner, SubmissionStage.IN_REVIEW, "CASE-QX-"));
-        FactFindingCheck check = new FactFindingCheck(brief.getId(), 1, "officer@example.test");
-        check.setTitleNote("Fact-finding " + marker);
-        check.setEvidenceNote("Evidence " + marker);
-        check.complete(FactFindingResult.READY_FOR_REVIEW, Instant.parse("2026-11-10T09:00:00Z"));
-        factFinding.saveAndFlush(check);
         reviewSettings.saveAndFlush(new ReviewSettings(brief.getId(), 1, ReviewMode.PARALLEL, 1, null, COORDINATOR));
         ReviewAssignment done = new ReviewAssignment(brief.getId(), 1, "queue-reviewer@example.test", null, 1,
                 COORDINATOR);
@@ -543,7 +531,6 @@ class RefinementQueueApiIntegrationTest {
         Map<String, Object> before = tableCounts();
 
         for (RequestPostProcessor reader : List.of(coordinator(),
-                user("officer@example.test").roles("FACT_FINDING_OFFICER"),
                 user("admin@example.test").roles("ADMINISTRATOR"))) {
             queue(reader).andExpect(status().isOk());
         }
@@ -703,11 +690,6 @@ class RefinementQueueApiIntegrationTest {
         String markedOwner = "owner-marker-pqr@example.test";
         Submission brief = submissions.saveAndFlush(
                 ImprovementTestBriefs.ownedBy(markedOwner, SubmissionStage.IN_REVIEW, "CASE-QM-"));
-        FactFindingCheck check = new FactFindingCheck(brief.getId(), 1, "officer@example.test");
-        check.setTitleNote("Title " + factFindingMarker);
-        check.setEvidenceNote("Evidence " + factFindingMarker);
-        check.complete(FactFindingResult.READY_FOR_REVIEW, Instant.parse("2026-11-10T09:00:00Z"));
-        factFinding.saveAndFlush(check);
         reviewSettings.saveAndFlush(new ReviewSettings(brief.getId(), 1, ReviewMode.PARALLEL, 1, null, COORDINATOR));
         ReviewAssignment done = new ReviewAssignment(brief.getId(), 1, "queue-reviewer@example.test", null, 1,
                 COORDINATOR);
@@ -756,9 +738,6 @@ class RefinementQueueApiIntegrationTest {
     private Submission inReview() {
         Submission brief = submissions.saveAndFlush(
                 ImprovementTestBriefs.ownedBy(OWNER, SubmissionStage.IN_REVIEW, "CASE-QR-"));
-        FactFindingCheck check = new FactFindingCheck(brief.getId(), 1, "officer@example.test");
-        check.complete(FactFindingResult.READY_FOR_REVIEW, Instant.parse("2026-11-10T09:00:00Z"));
-        factFinding.saveAndFlush(check);
         return brief;
     }
 

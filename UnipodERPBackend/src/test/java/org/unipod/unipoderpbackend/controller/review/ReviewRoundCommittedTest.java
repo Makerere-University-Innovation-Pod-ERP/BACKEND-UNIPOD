@@ -31,8 +31,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.unipod.unipoderpbackend.model.audit.AuditEntry;
-import org.unipod.unipoderpbackend.model.factfinding.FactFindingCheck;
-import org.unipod.unipoderpbackend.model.factfinding.FactFindingResult;
 import org.unipod.unipoderpbackend.model.improvement.CaseRevision;
 import org.unipod.unipoderpbackend.model.improvement.RefinementRequest;
 import org.unipod.unipoderpbackend.model.improvement.RefinementSource;
@@ -47,7 +45,6 @@ import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionCategory;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
 import org.unipod.unipoderpbackend.repository.audit.AuditEntryRepository;
-import org.unipod.unipoderpbackend.repository.factfinding.FactFindingRepository;
 import org.unipod.unipoderpbackend.repository.improvement.CaseRevisionRepository;
 import org.unipod.unipoderpbackend.repository.improvement.RefinementRequestRepository;
 import org.unipod.unipoderpbackend.repository.review.ReviewAssignmentRepository;
@@ -72,9 +69,6 @@ class ReviewRoundCommittedTest {
 
     @Autowired
     private SubmissionRepository submissions;
-
-    @Autowired
-    private FactFindingRepository factFinding;
 
     @Autowired
     private ReviewSettingsRepository settings;
@@ -196,9 +190,6 @@ class ReviewRoundCommittedTest {
     private UUID cameBackFromImprovement() {
         UUID id = transactions.execute(status -> {
             UUID brief = submissions.save(brief()).getId();
-            FactFindingCheck check = new FactFindingCheck(brief, 1, "officer@example.test");
-            check.complete(FactFindingResult.READY_FOR_REVIEW, Instant.parse("2026-11-10T09:00:00Z"));
-            factFinding.save(check);
             settings.saveAndFlush(new ReviewSettings(brief, 1, ReviewMode.PARALLEL, 1, null, COORDINATOR));
             ReviewAssignment assignment = new ReviewAssignment(brief, 1, "committed-reviewer@example.test", null, 1,
                     COORDINATOR);
@@ -226,7 +217,7 @@ class ReviewRoundCommittedTest {
         brief.register("CASE-RC-" + UUID.randomUUID().toString().substring(0, 8),
                 Instant.parse("2026-11-01T09:00:00Z"), "receptionist@example.test");
         Instant time = Instant.parse("2026-11-01T10:00:00Z");
-        for (SubmissionStage next : List.of(SubmissionStage.FORWARDED, SubmissionStage.IN_FACT_FINDING,
+        for (SubmissionStage next : List.of(SubmissionStage.FORWARDED,
                 SubmissionStage.READY_FOR_REVIEW, SubmissionStage.IN_REVIEW)) {
             brief.transitionTo(next, time);
         }

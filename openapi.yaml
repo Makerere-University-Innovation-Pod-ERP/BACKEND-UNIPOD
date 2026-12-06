@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Makerere Innovation Hub ERP API
   version: 1.0.0
-  description: "REST contract for the Makerere Innovation Hub ERP intake and case workflow.\n\nA submission receives an immutable `BRF-<year>-<sequence>` tracking reference when it is\ncreated and remains a draft while information is being completed. The submitter then submits\nit for reception review; reception verifies the brief, may request missing information or\ndocuments, and either forwards it to a sector, confirms it as a project, or closes it with a\nreason. Student evidence is required before registration; general-public cases must not include\nstudent-specific fields.\n\nThree categories are supported: `student`, `general`, and `service_request`. Service requests\ndescribe a requested service (`serviceRequested`), who is asking (`serviceRequester`), the\nrequesting department, the `expectedResult`, and a preferred `preferredAt` date and time; the\nservice fields are required when the brief is submitted. The submitter must accept the current\nintake rules (`acceptedRulesVersion`) before a brief can be registered or submitted. General\nand student briefs without a department default to `Innovation`. Reception must complete the\nfour-line reception checklist before forwarding a brief, and only the draft owner may edit\ndraft content; staff record corrections through comments and information requests instead.\n\n## Base URL\n\nAll paths are relative to the API base URL. Production:\n`https://backend-unipod.onrender.com/api`. Local development: `http://localhost:8080/api`.\n\n## Authentication\n\n1. Call `POST /auth/login` with your email and password. Submitters create their own\n   account with `POST /auth/signup`, which also returns a token.\n2. Send the returned `accessToken` on every protected request as\n   `Authorization: Bearer <accessToken>`.\n3. Access tokens are short-lived (default 15 minutes, exposed as `expiresAt`). Login and\n   sign-up also return a `refreshToken` (default 14 days). Before the access token expires,\n   call `POST /auth/refresh` to get a new pair; each refresh token works once. Call\n   `POST /auth/logout` to end the session.\n\nStudents, members of the public and organisations sign up with `POST /auth/signup`.\nStaff accounts are created by an Administrator with `POST /admin/users`.\n\n## Roles\n\nRole names are the exact upper-case values from `ApiUserRole`. Each operation lists the roles\nit accepts in its `x-required-roles` extension and its description. `401` means the token is\nmissing, expired, or invalid; `403` means the token is valid but the role is not allowed.\n\n## CORS\n\nBrowser requests are allowed from these exact origins by default:\n\n- `http://localhost:5173` (Vite development server)\n- `http://localhost:3000`\n\nAdditional origins are configured on the backend with `CORS_ALLOWED_ORIGINS`\n(comma-separated exact origins; wildcards are not used). Allowed methods are `GET`, `POST`,\n`PUT`, `PATCH`, `DELETE`, and `OPTIONS`; all request headers are accepted; credentials are\nenabled; the `Location` response header is exposed; preflight results are cached for 3600\nseconds. To integrate a new frontend origin, add it to `CORS_ALLOWED_ORIGINS` and redeploy.\n\n## Errors\n\nErrors use RFC 7807 `application/problem+json` with `type`, `title`, `status`, and `detail`.\nUnexpected `500` responses also include a support `reference`. Validation failures return\n`400`; authorization `403`; missing resources `404`; state or version conflicts `409`;\nunprocessable fact-finding payloads `422`; oversized uploads `413`.\n\n## Pagination\n\nList endpoints accept `page` (zero-based, default `0`) and `size` (default `25`, maximum\n`100`), and return `items`, `page`, `size`, `totalElements`, and `totalPages`.\n\n## Concurrency\n\nCase, document, sector, and fact-finding writes require the current `version`. Send the\nversion you last read; a stale version returns `409` and the resource must be reloaded.\n\n## Identifiers and timestamps\n\nIDs are UUID strings. Every submission tracking reference follows\n`BRF-<year>-<sequence>`. A confirmed project receives a category-prefixed\n`(STU|GEN|SRV)-<year>-<sequence>`\
+  description: "REST contract for the Makerere Innovation Hub ERP intake and case workflow.\n\nA submission receives an immutable `BRF-<year>-<sequence>` tracking reference when it is\ncreated and remains a draft while information is being completed. The submitter then submits\nit for reception review; reception verifies the brief, may request missing information or\ndocuments, and either forwards it to a sector, confirms it as a project, or closes it with a\nreason. Student evidence is required before registration; general-public cases must not include\nstudent-specific fields.\n\nThree categories are supported: `student`, `general`, and `service_request`. Service requests\ndescribe a requested service (`serviceRequested`), who is asking (`serviceRequester`), the\nrequesting department, the `expectedResult`, and a preferred `preferredAt` date and time; the\nservice fields are required when the brief is submitted. The submitter must accept the current\nintake rules (`acceptedRulesVersion`) before a brief can be registered or submitted. General\nand student briefs without a department default to `Innovation`. Reception must complete the\nfour-line reception checklist before forwarding a brief, and only the draft owner may edit\ndraft content; staff record corrections through comments and information requests instead.\n\n## Base URL\n\nAll paths are relative to the API base URL. Production:\n`https://backend-unipod.onrender.com/api`. Local development: `http://localhost:8080/api`.\n\n## Authentication\n\n1. Call `POST /auth/login` with your email and password. Submitters create their own\n   account with `POST /auth/signup`, which also returns a token.\n2. Send the returned `accessToken` on every protected request as\n   `Authorization: Bearer <accessToken>`.\n3. Access tokens are short-lived (default 15 minutes, exposed as `expiresAt`). Login and\n   sign-up also return a `refreshToken` (default 14 days). Before the access token expires,\n   call `POST /auth/refresh` to get a new pair; each refresh token works once. Call\n   `POST /auth/logout` to end the session.\n\nStudents, members of the public and organisations sign up with `POST /auth/signup`.\nStaff accounts are created by an Administrator with `POST /admin/users`.\n\n## Roles\n\nRole names are the exact upper-case values from `ApiUserRole`. Each operation lists the roles\nit accepts in its `x-required-roles` extension and its description. `401` means the token is\nmissing, expired, or invalid; `403` means the token is valid but the role is not allowed.\n\n## CORS\n\nBrowser requests are allowed from these exact origins by default:\n\n- `http://localhost:5173` (Vite development server)\n- `http://localhost:3000`\n\nAdditional origins are configured on the backend with `CORS_ALLOWED_ORIGINS`\n(comma-separated exact origins; wildcards are not used). Allowed methods are `GET`, `POST`,\n`PUT`, `PATCH`, `DELETE`, and `OPTIONS`; all request headers are accepted; credentials are\nenabled; the `Location` response header is exposed; preflight results are cached for 3600\nseconds. To integrate a new frontend origin, add it to `CORS_ALLOWED_ORIGINS` and redeploy.\n\n## Errors\n\nErrors use RFC 7807 `application/problem+json` with `type`, `title`, `status`, and `detail`.\nUnexpected `500` responses also include a support `reference`. Validation failures return\n`400`; authorization `403`; missing resources `404`; state or version conflicts `409`;\nunprocessable payloads `422`; oversized uploads `413`.\n\n## Pagination\n\nList endpoints accept `page` (zero-based, default `0`) and `size` (default `25`, maximum\n`100`), and return `items`, `page`, `size`, `totalElements`, and `totalPages`.\n\n## Concurrency\n\nCase, document, and sector writes require the current `version`. Send the\nversion you last read; a stale version returns `409` and the resource must be reloaded.\n\n## Identifiers and timestamps\n\nIDs are UUID strings. Every submission tracking reference follows\n`BRF-<year>-<sequence>`. A confirmed project receives a category-prefixed\n`(STU|GEN|SRV)-<year>-<sequence>`\
     \ project code from a separate sequence. Timestamps are\nISO-8601 instants in UTC (for example `2026-03-10T09:30:00Z`).\n\n## Files\n\n`POST /submissions/{id}/documents/upload` accepts `multipart/form-data`; the server generates\nthe opaque `fileReference`. Files are limited to 15 MB (15,728,640 bytes) and must be one of\nPDF, Word, Excel, PowerPoint, RTF, ZIP, plain text, CSV, common image types, and the design\nformats DXF, DWG, STL, and SVG (an allowed file extension is accepted when the browser reports\n`application/octet-stream`). `GET\n/submissions/{id}/documents/{documentId}/file` streams the stored bytes as an attachment.\nNever construct a `fileReference` yourself. Uploading a document increments its per-type\n`version` and resolves a matching open document request.\n"
 servers:
 - url: https://backend-unipod.onrender.com/api
@@ -28,8 +28,6 @@ tags:
   description: Published submission guidance and administrator-managed department rules
 - name: Case Files
   description: Case file aggregate, controls, stages, outcome, and document review
-- name: Fact-Finding
-  description: Structured brief assessment and readiness for review
 - name: Reviews
   description: Review settings, reviewer assignment, quorum, the reviewer queue, and reviewer submissions
 - name: Audit
@@ -818,12 +816,11 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - SUBMITTER
       summary: Create an intake draft
       description: 'Available to Administrator, Innovation Coordinator, Receptionist,
 
-        Fact-Finding Officer, and Submitter. A Submitter''s identity is taken
+        and Submitter. A Submitter''s identity is taken
 
         from the authenticated principal; a supplied submitterId cannot change
 
@@ -916,7 +913,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - OBSERVER
       - SUBMITTER
       - REVIEWER
@@ -985,7 +981,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       summary: Create a walk-in submission with a minimal submitter account
       description: 'Reception can capture a walk-in brief and create a minimal `SUBMITTER`
 
@@ -1040,7 +1035,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - SUBMITTER
       summary: Save a new brief as a draft
       description: 'Creates a partially completed brief. A draft has no tracking reference,
@@ -1090,7 +1084,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - SUBMITTER
       summary: Autosave a draft
       description: 'Partial update used by the draft editor''s autosave. Only the supplied
@@ -1142,7 +1135,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       summary: Capture a walk-in brief for a submitter at reception
       description: 'Receptionist-assisted intake. The submitter is matched by email first,
 
@@ -1201,7 +1193,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - OBSERVER
       - SUBMITTER
       - REVIEWER
@@ -1244,7 +1235,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       summary: List submissions created by the authenticated user
       parameters:
       - $ref: '#/components/parameters/Page'
@@ -2295,11 +2285,10 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       summary: Register a draft for reception review
-      description: 'Available to Administrator, Innovation Coordinator, Receptionist, and
+      description: 'Available to Administrator, Innovation Coordinator, and
 
-        Fact-Finding Officer. Preserves the code assigned at creation.
+        Receptionist. Preserves the code assigned at creation.
 
         Student number, programme, and recommendation-letter status must be present for
 
@@ -2336,7 +2325,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - SUBMITTER
       summary: Submit a draft for reception review
       description: 'Moves a draft to `SUBMITTED`, stamps `submittedAt`, and publishes a
@@ -2446,7 +2434,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       summary: Confirm a brief as a project
       description: 'Closes the intake decision by moving the brief to `CONFIRMED_AS_PROJECT`.
 
@@ -2499,7 +2486,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       summary: Reject a brief
       description: 'Closes the intake decision by moving the brief to `CLOSED` with the
 
@@ -2546,7 +2532,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       summary: Ask a submitter for missing information or documents
@@ -2603,7 +2588,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       summary: Read the reception verification checklist
       description: 'Returns the same four canonical checklist lines for every category:
 
@@ -2639,7 +2623,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       summary: Tick reception checklist lines with a note per line
       description: 'Updates one or more checklist lines. A note can be recorded per line.
 
@@ -2690,7 +2673,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       summary: Save the four named reception verification lines
       description: 'Frontend-shaped alternative to `PUT /submissions/{id}/reception-checklist`.
 
@@ -2741,7 +2723,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       summary: Request missing items with a due date and message
@@ -2796,7 +2777,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       summary: Remind the submitter about open missing information
@@ -2928,7 +2908,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - SUBMITTER
       - REVIEWER
       - SECTOR_OFFICER
@@ -2970,7 +2949,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - OBSERVER
@@ -3009,7 +2987,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       summary: Record missing information and/or document requests
@@ -3060,7 +3037,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       summary: Record the documents a submitter still owes
@@ -3109,7 +3085,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       summary: Mark a missing item resolved
@@ -3162,7 +3137,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       summary: Send the submitter a reminder about open missing items
@@ -3246,7 +3220,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       summary: Get the case file, documents, and stage history
       security:
       - bearerAuth: []
@@ -3273,7 +3246,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - SUBMITTER
       summary: Update an owned draft
       description: 'Only the submitter who owns the draft or the staff member who registered it
@@ -3324,14 +3296,13 @@ paths:
       x-required-roles:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - SUBMITTER
       summary: Get the W4 case file aggregate
-      description: 'Available to Administrator, Innovation Coordinator, Fact-Finding
+      description: 'Available to Administrator, Innovation Coordinator,
 
-        Officer, Reviewer, Sector Officer, and Submitter. Reviewer and Sector
+        Reviewer, Sector Officer, and Submitter. Reviewer and Sector
 
         Officer results are row-scoped. The reviewer panel and quorum come from
 
@@ -3365,7 +3336,6 @@ paths:
       x-required-roles:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - SUBMITTER
@@ -3393,7 +3363,6 @@ paths:
       x-required-roles:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - SUBMITTER
@@ -3421,23 +3390,16 @@ paths:
       x-required-roles:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
-      - FACT_FINDING_OFFICER
       summary: Move a case to its next allowed stage
       description: 'Administrator and Innovation Coordinator may perform any valid canonical
 
-        transition. A Fact-Finding Officer may start fact-finding
+        transition. There is no fact-finding step: a `FORWARDED` case can move
 
-        (`IN_FACT_FINDING`) from a `FORWARDED` case, then move an
-
-        `IN_FACT_FINDING` case only to `READY_FOR_REVIEW` or
-
-        `IMPROVEMENT_REQUESTED`. Moving to `READY_FOR_REVIEW` or `IN_REVIEW`
-
-        from fact-finding requires a completed fact-finding check (FR-008).
+        straight to `READY_FOR_REVIEW`, `IN_REVIEW`, or `IMPROVEMENT_REQUESTED`.
 
         A coordinator may accept a `RESUBMITTED` version by moving it to
 
-        `IN_REVIEW` without repeating fact-finding, or request further
+        `IN_REVIEW`, or request further
 
         improvements directly. Moving to `IMPROVEMENT_REQUESTED` requires a
 
@@ -3483,7 +3445,6 @@ paths:
       x-required-roles:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
-      - FACT_FINDING_OFFICER
       summary: Create a refinement request for a case
       description: 'Creates an open, numbered refinement request with its due date and
 
@@ -3655,145 +3616,6 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /cases/{id}/fact-finding:
-    get:
-      tags:
-      - Fact-Finding
-      operationId: getFactFinding
-      summary: Get the current fact-finding check
-      description: 'Available to Administrator, Innovation Coordinator, and Fact-Finding Officer.
-
-        Returns `state: NOT_STARTED` with null answers when no check has been saved yet.
-
-        Results are visibility-scoped to the caller.
-
-        '
-      x-required-roles:
-      - ADMINISTRATOR
-      - INNOVATION_COORDINATOR
-      - FACT_FINDING_OFFICER
-      parameters:
-      - $ref: '#/components/parameters/SubmissionId'
-      responses:
-        '200':
-          description: Current fact-finding check or an empty NOT_STARTED record
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FactFindingCheck'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    put:
-      tags:
-      - Fact-Finding
-      operationId: saveFactFinding
-      summary: Save fact-finding answers as a draft
-      description: 'Fact-Finding Officer only. Answers can be saved only while the case stage is `FORWARDED`
-
-        or `IN_FACT_FINDING`. Omit `version` to start a new round; include the current `version` to
-
-        update the open draft. Server-owned fields (`officerId`, `round`, `result`,
-
-        `completedAt`) are ignored if sent. Note fields are limited to 1000 characters and
-
-        `missingItems` to 2000 characters.
-
-        '
-      x-required-roles:
-      - FACT_FINDING_OFFICER
-      parameters:
-      - $ref: '#/components/parameters/SubmissionId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/SaveFactFindingRequest'
-            examples:
-              newDraft:
-                summary: Start a new check
-                value:
-                  titleClear: true
-                  titleNote: Title states the problem clearly.
-                  purposeClear: true
-                  evidenceEnough: false
-                  evidenceNote: No supporting budget attached.
-                  relevantToHub: true
-                  missingItems: Budget breakdown
-              updateDraft:
-                summary: Update the open check
-                value:
-                  titleClear: true
-                  purposeClear: true
-                  evidenceEnough: true
-                  relevantToHub: true
-                  missingItems: null
-                  version: 0
-      responses:
-        '200':
-          description: Saved draft check
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FactFindingCheck'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/UnprocessableEntity'
-  /cases/{id}/fact-finding/complete:
-    post:
-      tags:
-      - Fact-Finding
-      operationId: completeFactFinding
-      summary: Complete the check and move the case to review
-      description: 'Fact-Finding Officer only. Requires an open draft with all four questions answered and the
-
-        current `version`. On success the check is marked `COMPLETED` and the case moves to
-
-        `READY_FOR_REVIEW`, satisfying the FR-008 guard for the review transition.
-
-        '
-      x-required-roles:
-      - FACT_FINDING_OFFICER
-      parameters:
-      - $ref: '#/components/parameters/SubmissionId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CompleteFactFindingRequest'
-      responses:
-        '200':
-          description: Completed check and updated case stage
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FactFindingCheck'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '422':
-          $ref: '#/components/responses/UnprocessableEntity'
   /cases/{id}/review-quorum:
     get:
       tags:
@@ -4206,7 +4028,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       summary: Register and forward a draft, or forward a submitted brief
       description: 'A draft is registered and forwarded in one transaction; a `SUBMITTED`
 
@@ -4296,7 +4117,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - SUBMITTER
       summary: Add document metadata to a case
       description: 'Records document metadata only. `fileReference` is optional and, when present, must be an
@@ -4346,7 +4166,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - SUBMITTER
       summary: Upload a document file
       description: 'Stores the file in configured object storage, or in Postgres when object storage is
@@ -4429,7 +4248,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       summary: Download a case document
       description: The response is always an attachment with an octet-stream content type and nosniff protection.
       parameters:
@@ -4472,7 +4290,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       summary: List active sectors
       responses:
         '200':
@@ -4528,7 +4345,6 @@ paths:
       - INNOVATION_COORDINATOR
       - DEPARTMENT_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -4679,7 +4495,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - IP_LIAISON
       - OBSERVER
       - SUBMITTER
@@ -4843,7 +4658,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       summary: Get draft reception queue and queue counters
       description: The queue contains SUBMITTED submissions. Awaiting action counts AWAITING_INFORMATION submissions or briefs with open missing items; recently updated counts all non-draft submissions updated in the last 14 days.
       parameters:
@@ -4871,7 +4685,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       summary: Get briefs waiting on submitters for missing documents
       description: 'Lists `AWAITING_INFORMATION` briefs with their open missing items. Each
 
@@ -5033,7 +4846,6 @@ paths:
       x-required-roles:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - SUBMITTER
@@ -5072,7 +4884,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -5159,7 +4970,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -5754,7 +5564,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - FINANCE_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
@@ -5795,7 +5604,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - FINANCE_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
@@ -5822,7 +5630,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - FINANCE_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
@@ -5859,7 +5666,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - FINANCE_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
@@ -5886,7 +5692,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - FINANCE_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
@@ -5913,7 +5718,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - FINANCE_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
@@ -5956,7 +5760,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - FINANCE_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
@@ -5987,7 +5790,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - FINANCE_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
@@ -6023,7 +5825,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -6098,7 +5899,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -6133,7 +5933,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -6293,7 +6092,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -6369,7 +6167,6 @@ paths:
       - INNOVATION_COORDINATOR
       - MULTIMEDIA_OFFICER
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -6474,7 +6271,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -6523,7 +6319,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -6640,7 +6435,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -6776,7 +6570,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -6819,7 +6612,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -6852,7 +6644,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -7035,7 +6826,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - TEXTILE_DOMAIN_OWNER
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -7106,7 +6896,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - TEXTILE_DOMAIN_OWNER
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -7222,7 +7011,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - TEXTILE_DOMAIN_OWNER
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -7266,7 +7054,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - TEXTILE_DOMAIN_OWNER
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -7553,7 +7340,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -7624,7 +7410,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -7726,7 +7511,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -7795,7 +7579,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -7910,7 +7693,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -7981,7 +7763,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -8099,7 +7880,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -8168,7 +7948,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -8867,7 +8646,6 @@ paths:
       - INNOVATION_COORDINATOR
       - DEPARTMENT_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - FINANCE_OFFICER
@@ -9126,7 +8904,6 @@ paths:
       - INNOVATION_COORDINATOR
       - DEPARTMENT_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - FINANCE_OFFICER
@@ -9431,7 +9208,6 @@ paths:
       - MULTIMEDIA_OFFICER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -9468,7 +9244,6 @@ paths:
       - MULTIMEDIA_OFFICER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -9648,7 +9423,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -9681,7 +9455,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -9728,7 +9501,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -9761,7 +9533,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -9812,7 +9583,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -10189,7 +9959,6 @@ paths:
       - DEPARTMENT_COORDINATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -10221,7 +9990,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -10321,7 +10089,6 @@ paths:
       - TEXTILE_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -10572,7 +10339,6 @@ paths:
       - TELECOMS_DOMAIN_OWNER
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -10867,7 +10633,6 @@ paths:
       - SECTOR_OFFICER
       - FINANCE_OFFICER
       - OBSERVER
-      - FACT_FINDING_OFFICER
       - REVIEWER
       summary: List a department's work orders as a kanban board
       description: 'Returns one column per stage for the department, each containing the most recently updated
@@ -11661,7 +11426,6 @@ paths:
       - INNOVATION_COORDINATOR
       - DEPARTMENT_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - FINANCE_OFFICER
@@ -11838,7 +11602,6 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       parameters:
       - name: q
         in: query
@@ -13904,7 +13667,6 @@ components:
       - INNOVATION_COORDINATOR
       - DEPARTMENT_COORDINATOR
       - RECEPTIONIST
-      - FACT_FINDING_OFFICER
       - REVIEWER
       - SECTOR_OFFICER
       - IP_LIAISON
@@ -15922,7 +15684,6 @@ components:
       - canRespondInfo
       - canUploadRevision
       - canReceptionForward
-      - canFactFind
       - canAssignReviewers
       - canRecordDecision
       - canDepartmentRespond
@@ -15946,9 +15707,6 @@ components:
         canReceptionForward:
           type: boolean
           description: Reception may forward a submitted brief to a department. False until all four reception checks (details_complete, documents_complete, files_readable, correct_type) are checked.
-        canFactFind:
-          type: boolean
-          description: A fact-finding officer may record fact-finding for this case.
         canAssignReviewers:
           type: boolean
           description: The caller may assign reviewers while the brief is under review.
@@ -16240,7 +15998,7 @@ components:
           description: Cases that entered COMPLETED during the current calendar month in the application clock's timezone.
         pipeline:
           type: object
-          description: Six grouped lifecycle counts; intake combines SUBMITTED and AWAITING_INFORMATION, Fact-Finding combines FORWARDED and IN_FACT_FINDING, review combines READY_FOR_REVIEW and IN_REVIEW, and further handling combines CONFIRMED_AS_PROJECT, AWAITING_PAYMENT, and IN_PROGRESS.
+          description: Six grouped lifecycle counts; intake combines SUBMITTED and AWAITING_INFORMATION, forwarded counts FORWARDED briefs (and legacy IN_FACT_FINDING ones) waiting for reviewers, review combines READY_FOR_REVIEW and IN_REVIEW, and further handling combines CONFIRMED_AS_PROJECT, AWAITING_PAYMENT, and IN_PROGRESS.
           additionalProperties:
             type: integer
             format: int64
@@ -16668,159 +16426,6 @@ components:
       - CONTINUE_DRAFT
       - PROVIDE_INFORMATION
       - PROVIDE_DOCUMENT
-    FactFindingState:
-      type: string
-      enum:
-      - NOT_STARTED
-      - DRAFT
-      - COMPLETED
-    FactFindingResult:
-      type: string
-      enum:
-      - READY_FOR_REVIEW
-      - NEEDS_MORE_INFORMATION
-    FactFindingCheck:
-      type: object
-      description: Fact-finding answers for the latest round of a brief.
-      required:
-      - briefId
-      - briefTitle
-      - briefType
-      - round
-      - state
-      properties:
-        briefId:
-          type: string
-          format: uuid
-        briefTitle:
-          type: string
-        trackingReference:
-          type:
-          - string
-          - 'null'
-          description: Case code when the brief has been registered.
-        briefType:
-          type: string
-          enum:
-          - student
-          - general
-        round:
-          type: integer
-          minimum: 1
-        officerId:
-          type:
-          - string
-          - 'null'
-        titleClear:
-          type:
-          - boolean
-          - 'null'
-        titleNote:
-          type:
-          - string
-          - 'null'
-        purposeClear:
-          type:
-          - boolean
-          - 'null'
-        purposeNote:
-          type:
-          - string
-          - 'null'
-        evidenceEnough:
-          type:
-          - boolean
-          - 'null'
-        evidenceNote:
-          type:
-          - string
-          - 'null'
-        relevantToHub:
-          type:
-          - boolean
-          - 'null'
-        relevantNote:
-          type:
-          - string
-          - 'null'
-        missingItems:
-          type:
-          - string
-          - 'null'
-        result:
-          anyOf:
-          - $ref: '#/components/schemas/FactFindingResult'
-          - type: 'null'
-        completedAt:
-          type:
-          - string
-          - 'null'
-          format: date-time
-        state:
-          $ref: '#/components/schemas/FactFindingState'
-        version:
-          type:
-          - integer
-          - 'null'
-          format: int64
-    SaveFactFindingRequest:
-      type: object
-      additionalProperties: false
-      description: 'Partial answers for the open draft. Omit `version` when starting a new round; include it
-
-        when updating an existing draft. Server-owned fields are ignored.
-
-        '
-      properties:
-        titleClear:
-          type: boolean
-        titleNote:
-          type:
-          - string
-          - 'null'
-          maxLength: 1000
-        purposeClear:
-          type: boolean
-        purposeNote:
-          type:
-          - string
-          - 'null'
-          maxLength: 1000
-        evidenceEnough:
-          type: boolean
-        evidenceNote:
-          type:
-          - string
-          - 'null'
-          maxLength: 1000
-        relevantToHub:
-          type: boolean
-        relevantNote:
-          type:
-          - string
-          - 'null'
-          maxLength: 1000
-        missingItems:
-          type:
-          - string
-          - 'null'
-          maxLength: 2000
-        version:
-          type:
-          - integer
-          - 'null'
-          format: int64
-          minimum: 0
-    CompleteFactFindingRequest:
-      type: object
-      required:
-      - version
-      properties:
-        version:
-          type: integer
-          format: int64
-          minimum: 0
-          description: Current version of the open draft check.
     InvoiceStatus:
       type: string
       enum:
@@ -21507,6 +21112,25 @@ components:
           type: string
         stage:
           type: string
+        documents:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReceptionDocument'
+    ReceptionDocument:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+        contentType:
+          type: string
+          nullable: true
+        originalFilename:
+          type: string
+          nullable: true
     ReceptionDepartment:
       type: object
       properties:

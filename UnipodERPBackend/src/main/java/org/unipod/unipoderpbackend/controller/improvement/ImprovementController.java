@@ -26,7 +26,7 @@ import org.unipod.unipoderpbackend.service.improvement.RevisionAcceptanceService
 @RequestMapping("/cases/{id}")
 public class ImprovementController {
     private static final String STAFF_ROLES =
-            "hasAnyRole('FACT_FINDING_OFFICER', 'INNOVATION_COORDINATOR', 'ADMINISTRATOR')";
+            "hasAnyRole('INNOVATION_COORDINATOR', 'ADMINISTRATOR')";
 
     private static final String SUBMITTER_ONLY = "hasRole('SUBMITTER')";
     private static final String OPERATOR_ROLES = "hasAnyRole('INNOVATION_COORDINATOR', 'ADMINISTRATOR')";

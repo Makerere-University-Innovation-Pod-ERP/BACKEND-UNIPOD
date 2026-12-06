@@ -43,7 +43,7 @@ import org.yaml.snakeyaml.Yaml;
 @Transactional
 class PartnerOpenApiContractTest {
     private static final Set<String> READ_ROLES = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR",
-            "INNOVATION_COORDINATOR", "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER",
+            "INNOVATION_COORDINATOR", "RECEPTIONIST", "REVIEWER", "SECTOR_OFFICER",
             "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER");
     private static final Set<String> MANAGE_ROLES = Set.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR");
 

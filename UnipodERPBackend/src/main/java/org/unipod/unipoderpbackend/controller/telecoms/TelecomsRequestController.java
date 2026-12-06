@@ -37,11 +37,11 @@ import org.unipod.unipoderpbackend.service.telecoms.TelecomsRequestService;
 @Validated
 public class TelecomsRequestController {
     private static final String READ_ROLES = "hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR', "
-            + "'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'REVIEWER', "
+            + "'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'REVIEWER', "
             + "'SECTOR_OFFICER', 'IP_LIAISON', 'SUBMITTER', 'FINANCE_OFFICER', 'OBSERVER', "
             + "'TELECOMS_DOMAIN_OWNER')";
     private static final String REQUESTER_ROLES = "hasAnyRole('ADMINISTRATOR', 'DEPARTMENT_COORDINATOR', "
-            + "'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'FACT_FINDING_OFFICER', 'REVIEWER', "
+            + "'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'REVIEWER', "
             + "'SECTOR_OFFICER', 'IP_LIAISON', 'SUBMITTER', 'FINANCE_OFFICER', "
             + "'TELECOMS_DOMAIN_OWNER')";
     private static final String MANAGE_ROLES =

@@ -249,7 +249,8 @@ class ReviewSubmissionApiIntegrationTest {
 
     @Test
     void briefNotUnderReviewIsAConflict() throws Exception {
-        Submission brief = briefInStage(SubmissionStage.IN_FACT_FINDING);
+        // A brief still at reception has not been forwarded, so it cannot be reviewed yet.
+        Submission brief = briefInStage(SubmissionStage.SUBMITTED);
         reviewerAccount(REVIEWER);
         settings.saveAndFlush(new ReviewSettings(brief.getId(), 1, ReviewMode.PARALLEL, 1, null, COORDINATOR));
         ReviewAssignment assignment = assignments.saveAndFlush(
@@ -260,7 +261,7 @@ class ReviewSubmissionApiIntegrationTest {
                 .andExpect(jsonPath("$.title").value("Submission conflict"))
                 .andExpect(jsonPath("$.detail").value(containsString("under review")));
         assertEquals(0, countReviews(brief));
-        assertEquals("IN_FACT_FINDING", storedStage(brief));
+        assertEquals("SUBMITTED", storedStage(brief));
     }
 
     // ---- ordering ----------------------------------------------------------------------
@@ -366,7 +367,7 @@ class ReviewSubmissionApiIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "INNOVATION_COORDINATOR", "ADMINISTRATOR", "FACT_FINDING_OFFICER", "SUBMITTER",
+            "INNOVATION_COORDINATOR", "ADMINISTRATOR", "SUBMITTER",
             "RECEPTIONIST", "SECTOR_OFFICER", "IP_LIAISON", "OBSERVER"
     })
     void otherRolesAreForbidden(String role) throws Exception {
@@ -680,8 +681,11 @@ class ReviewSubmissionApiIntegrationTest {
         brief.register("CASE-RS-" + UUID.randomUUID().toString().substring(0, 8),
                 Instant.parse("2026-11-01T09:00:00Z"), "receptionist@example.test");
         Instant time = Instant.parse("2026-11-01T10:00:00Z");
+        if (target == SubmissionStage.SUBMITTED) {
+            return submissions.saveAndFlush(brief);
+        }
         for (SubmissionStage stage : List.of(
-                SubmissionStage.FORWARDED, SubmissionStage.IN_FACT_FINDING, SubmissionStage.IN_REVIEW)) {
+                SubmissionStage.FORWARDED, SubmissionStage.IN_REVIEW)) {
             brief.transitionTo(stage, time);
             if (stage == target) {
                 break;

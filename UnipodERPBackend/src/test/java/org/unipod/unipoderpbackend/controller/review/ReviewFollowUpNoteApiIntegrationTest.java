@@ -274,7 +274,7 @@ class ReviewFollowUpNoteApiIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "INNOVATION_COORDINATOR", "ADMINISTRATOR", "FACT_FINDING_OFFICER", "SUBMITTER",
+            "INNOVATION_COORDINATOR", "ADMINISTRATOR", "SUBMITTER",
             "RECEPTIONIST", "SECTOR_OFFICER", "IP_LIAISON", "OBSERVER"
     })
     void otherRolesAreForbiddenOnBothEndpoints(String role) throws Exception {
@@ -600,7 +600,6 @@ class ReviewFollowUpNoteApiIntegrationTest {
                 Instant.parse("2026-11-01T09:00:00Z"), "receptionist@example.test");
         Instant time = Instant.parse("2026-11-01T10:00:00Z");
         brief.transitionTo(SubmissionStage.FORWARDED, time);
-        brief.transitionTo(SubmissionStage.IN_FACT_FINDING, time);
         brief.transitionTo(SubmissionStage.IN_REVIEW, time);
         return submissions.saveAndFlush(brief);
     }

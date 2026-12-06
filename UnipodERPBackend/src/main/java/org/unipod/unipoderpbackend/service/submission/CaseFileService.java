@@ -56,7 +56,6 @@ import org.unipod.unipoderpbackend.repository.submission.NotificationOutbox;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionDocumentRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
-import org.unipod.unipoderpbackend.service.factfinding.FactFindingGuard;
 import org.unipod.unipoderpbackend.service.sector.SectorService;
 import org.unipod.unipoderpbackend.util.CaseCodeGenerator;
 
@@ -66,7 +65,6 @@ public class CaseFileService {
     private static final List<CaseStage> STEPPER_STAGES = List.of(
             CaseStage.SUBMITTED,
             CaseStage.FORWARDED,
-            CaseStage.IN_FACT_FINDING,
             CaseStage.READY_FOR_REVIEW,
             CaseStage.IN_REVIEW,
             CaseStage.IMPROVEMENT_REQUESTED,
@@ -78,7 +76,7 @@ public class CaseFileService {
     private static final String QUORUM_REQUIRED =
             "Save stays disabled until the configured reviewer quorum is met";
     private static final String WRITE_REQUIRED =
-            "Only an Administrator, Innovation Coordinator or Fact-Finding Officer can change this case.";
+            "Only an Administrator or Innovation Coordinator can change this case.";
     private static final String OUTCOME_OPERATOR_REQUIRED =
             "Only an Administrator or Innovation Coordinator can save an outcome.";
     private static final String DOCUMENT_OPERATOR_REQUIRED =
@@ -95,37 +93,22 @@ public class CaseFileService {
     private static final String RECEPTION_FORWARD_STAGE_REASON = "This brief is not waiting at reception.";
     private static final String RECEPTION_CHECKLIST_INCOMPLETE_REASON =
             "Complete all four reception checks before forwarding this brief.";
-    private static final String FACT_FIND_ROLE_REASON =
-            "Fact-finding is only available to fact-finding officers.";
-    private static final String FACT_FIND_STAGE_REASON = "This case is not in fact-finding.";
     private static final String ASSIGN_REVIEWERS_ROLE_REASON =
             "Only an Administrator or Innovation Coordinator can assign reviewers.";
     private static final String ASSIGN_REVIEWERS_STAGE_REASON =
-            "Reviewers can only be assigned while the brief is under review.";
+            "Reviewers can only be assigned once the brief has been forwarded to a department.";
     private static final String DEPARTMENT_RESPOND_ROLE_REASON =
             "Only the receiving department can respond to this case.";
     private static final String DEPARTMENT_RESPOND_STAGE_REASON =
             "This case has not been forwarded to a department yet.";
-    private static final String FACT_FINDING_REQUIRED =
-            "A completed fact-finding check is required before moving this case to review.";
     private static final String REFINEMENT_NOTE_REQUIRED =
             "A note is required when requesting more information.";
-    private static final List<CaseStage> FACT_FINDING_NEXT_STAGES =
-            List.of(CaseStage.READY_FOR_REVIEW, CaseStage.IMPROVEMENT_REQUESTED);
-    /**
-     * A forwarded case has not been fact-found yet, so the officer's only move is
-     * to start fact-finding. Offering review or improvement here would let a case
-     * skip fact-finding, and {@link Submission#transitionTo} rejects it with 409.
-     */
-    private static final List<CaseStage> FACT_FINDING_START_STAGES =
-            List.of(CaseStage.IN_FACT_FINDING);
 
     private final SubmissionRepository submissions;
     private final SubmissionDocumentRepository documents;
     private final CaseStageHistoryRepository history;
     private final MissingItemRepository missingItems;
     private final CaseFileEnrichmentProvider enrichment;
-    private final FactFindingGuard factFindingGuard;
     private final ReceptionChecklistService receptionChecklists;
     private final NotificationOutbox notificationOutbox;
     private final SectorService sectorsCatalog;
@@ -142,7 +125,6 @@ public class CaseFileService {
             CaseStageHistoryRepository history,
             MissingItemRepository missingItems,
             CaseFileEnrichmentProvider enrichment,
-            FactFindingGuard factFindingGuard,
             ReceptionChecklistService receptionChecklists,
             NotificationOutbox notificationOutbox,
             SectorService sectorsCatalog,
@@ -158,7 +140,6 @@ public class CaseFileService {
         this.history = history;
         this.missingItems = missingItems;
         this.enrichment = enrichment;
-        this.factFindingGuard = factFindingGuard;
         this.receptionChecklists = receptionChecklists;
         this.notificationOutbox = notificationOutbox;
         this.sectorsCatalog = sectorsCatalog;
@@ -215,14 +196,6 @@ public class CaseFileService {
         Instant now = clock.instant();
         SubmissionStage previousStage = submission.getStage();
         SubmissionStage nextStage = SubmissionStage.valueOf(request.toStage().name());
-        if ((nextStage == SubmissionStage.READY_FOR_REVIEW
-                || nextStage == SubmissionStage.IN_REVIEW)
-                && (previousStage == SubmissionStage.IN_FACT_FINDING
-                        || previousStage == SubmissionStage.FORWARDED
-                        || previousStage == SubmissionStage.RESUBMITTED)
-                && !factFindingGuard.isComplete(id)) {
-            throw new SubmissionConflictException(FACT_FINDING_REQUIRED);
-        }
         submission.transitionTo(nextStage, now);
         if (nextStage == SubmissionStage.IMPROVEMENT_REQUESTED) {
             refinementRequests.ask(
@@ -258,7 +231,7 @@ public class CaseFileService {
             RefinementRequestAskRequest request,
             Authentication authentication
     ) {
-        if (!isOperator(authentication) && !isFactFindingOfficer(authentication)) {
+        if (!isOperator(authentication)) {
             throw new AccessDeniedException(WRITE_REQUIRED);
         }
         Submission submission = mutableCase(id, request.version());
@@ -520,8 +493,7 @@ public class CaseFileService {
     ) {
         boolean operator = isOperator(authentication);
         boolean receptionist = hasRole(authentication, "RECEPTIONIST");
-        boolean factFindingOfficer = isFactFindingOfficer(authentication);
-        boolean reception = operator || receptionist || factFindingOfficer;
+        boolean reception = operator || receptionist;
         boolean reviewer = hasRole(authentication, "REVIEWER");
         boolean departmentResponder = isDepartmentResponder(submission, authentication);
         SubmissionStage stage = submission.getStage();
@@ -530,7 +502,6 @@ public class CaseFileService {
         String nextReason = !allowed.isEmpty()
                 ? null
                 : operator ? "There are no allowed next stages from the current stage."
-                : factFindingOfficer ? "The fact-finding officer can only move a case that is in fact-finding."
                 : WRITE_REQUIRED;
         String quorumReason = review.quorumAvailable() && review.quorumMet() ? null : QUORUM_REQUIRED;
         boolean outcomeLocked = submission.getOutcomeStatus() == OutcomeStatus.DECIDED;
@@ -556,9 +527,10 @@ public class CaseFileService {
         boolean canReceptionForward = reception
                 && atReception
                 && receptionChecklistComplete;
-        boolean canFactFind = factFindingOfficer && isFactFindingStage(stage);
         boolean canAssignReviewers = operator
-                && (stage == SubmissionStage.READY_FOR_REVIEW || stage == SubmissionStage.IN_REVIEW);
+                && (stage == SubmissionStage.FORWARDED
+                        || stage == SubmissionStage.READY_FOR_REVIEW
+                        || stage == SubmissionStage.IN_REVIEW);
         boolean canRecordDecision = saveOutcome.enabled();
         boolean canDepartmentRespond = departmentResponder
                 && stage == SubmissionStage.CONFIRMED_AS_PROJECT;
@@ -593,12 +565,6 @@ public class CaseFileService {
                             : RECEPTION_CHECKLIST_INCOMPLETE_REASON
             );
         }
-        if (!canFactFind) {
-            lockReasons.put(
-                    "canFactFind",
-                    factFindingOfficer ? FACT_FIND_STAGE_REASON : FACT_FIND_ROLE_REASON
-            );
-        }
         if (!canAssignReviewers) {
             lockReasons.put(
                     "canAssignReviewers",
@@ -626,7 +592,6 @@ public class CaseFileService {
                 canRespondInfo,
                 canUploadRevision,
                 canReceptionForward,
-                canFactFind,
                 canAssignReviewers,
                 canRecordDecision,
                 canDepartmentRespond,
@@ -657,7 +622,8 @@ public class CaseFileService {
             case DRAFT -> null;
             case SUBMITTED, AWAITING_INFORMATION -> CaseStage.SUBMITTED;
             case FORWARDED -> CaseStage.FORWARDED;
-            case IN_FACT_FINDING -> CaseStage.IN_FACT_FINDING;
+            // Legacy fact-finding briefs show on the Forwarded step.
+            case IN_FACT_FINDING -> CaseStage.FORWARDED;
             case READY_FOR_REVIEW -> CaseStage.READY_FOR_REVIEW;
             case IN_REVIEW -> CaseStage.IN_REVIEW;
             case RESUBMITTED -> CaseStage.RESUBMITTED;
@@ -671,8 +637,9 @@ public class CaseFileService {
     private static List<CaseStage> nextStages(SubmissionStage stage) {
         return switch (stage) {
             case SUBMITTED -> List.of();
-            case FORWARDED -> List.of(CaseStage.IN_FACT_FINDING);
-            case IN_FACT_FINDING -> List.of(
+            // Forwarded briefs go straight to review; there is no fact-finding step.
+            // IN_FACT_FINDING only remains for briefs recorded before it was removed.
+            case FORWARDED, IN_FACT_FINDING -> List.of(
                     CaseStage.READY_FOR_REVIEW,
                     CaseStage.IN_REVIEW,
                     CaseStage.IMPROVEMENT_REQUESTED
@@ -713,11 +680,6 @@ public class CaseFileService {
                 && stage == SubmissionStage.CONFIRMED_AS_PROJECT) {
             return List.of(CaseStage.AWAITING_PAYMENT, CaseStage.IN_PROGRESS);
         }
-        if (isFactFindingOfficer(authentication) && isFactFindingStage(stage)) {
-            return stage == SubmissionStage.FORWARDED
-                    ? FACT_FINDING_START_STAGES
-                    : FACT_FINDING_NEXT_STAGES;
-        }
         return List.of();
     }
 
@@ -746,10 +708,6 @@ public class CaseFileService {
         return department != null && department.toLowerCase(java.util.Locale.ROOT).contains("multimedia");
     }
 
-    private static boolean isFactFindingStage(SubmissionStage stage) {
-        return stage == SubmissionStage.IN_FACT_FINDING || stage == SubmissionStage.FORWARDED;
-    }
-
     private static void requireOutcomeOperator(Authentication authentication) {
         if (!isOperator(authentication)) {
             throw new AccessDeniedException(OUTCOME_OPERATOR_REQUIRED);
@@ -764,10 +722,6 @@ public class CaseFileService {
 
     private static boolean isOperator(Authentication authentication) {
         return hasRole(authentication, "ADMINISTRATOR", "INNOVATION_COORDINATOR");
-    }
-
-    private static boolean isFactFindingOfficer(Authentication authentication) {
-        return hasRole(authentication, "FACT_FINDING_OFFICER");
     }
 
     private static boolean hasRole(Authentication authentication, String... roles) {
@@ -849,7 +803,7 @@ public class CaseFileService {
     }
 
     private static RefinementSource refinementSource(Authentication authentication) {
-        return isFactFindingOfficer(authentication) ? RefinementSource.FACT_FINDING : RefinementSource.COORDINATOR;
+        return RefinementSource.COORDINATOR;
     }
 
     private static int caseYear(Instant now) {

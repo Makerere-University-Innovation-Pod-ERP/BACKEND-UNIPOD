@@ -18,10 +18,9 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 public final class EquipmentFixtures {
     public static final String[] ROLES_WITHOUT_ACCESS = {"SUBMITTER"};
     public static final String[] READ_ONLY_ROLES = {"OBSERVER"};
-    public static final String[] ROLES_THAT_CAN_REPORT = {"INNOVATION_COORDINATOR", "RECEPTIONIST", "FACT_FINDING_OFFICER",
-            "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER"};
+    public static final String[] ROLES_THAT_CAN_REPORT = {"INNOVATION_COORDINATOR", "RECEPTIONIST",             "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER"};
     public static final String[] ROLES_THAT_CANNOT_MANAGE = {"INNOVATION_COORDINATOR", "RECEPTIONIST",
-            "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER", "SUBMITTER"};
+            "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER", "SUBMITTER"};
     public static final String[] ROLES_THAT_CANNOT_REPORT = {"OBSERVER", "SUBMITTER"};
     public static final String[] ROLES_THAT_CANNOT_READ = {"SUBMITTER"};
 

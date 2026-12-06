@@ -683,9 +683,9 @@ public class Submission {
     public void transitionTo(SubmissionStage nextStage, Instant time) {
         boolean validTransition = switch (stage) {
             case SUBMITTED -> nextStage == SubmissionStage.FORWARDED;
-            case FORWARDED -> nextStage == SubmissionStage.IN_FACT_FINDING
-                    || nextStage == SubmissionStage.READY_FOR_REVIEW;
-            case IN_FACT_FINDING -> nextStage == SubmissionStage.READY_FOR_REVIEW
+            // A forwarded brief goes straight to review; there is no fact-finding step.
+            // IN_FACT_FINDING only remains for briefs recorded before it was removed.
+            case FORWARDED, IN_FACT_FINDING -> nextStage == SubmissionStage.READY_FOR_REVIEW
                     || nextStage == SubmissionStage.IN_REVIEW
                     || nextStage == SubmissionStage.IMPROVEMENT_REQUESTED;
             case READY_FOR_REVIEW -> nextStage == SubmissionStage.IN_REVIEW

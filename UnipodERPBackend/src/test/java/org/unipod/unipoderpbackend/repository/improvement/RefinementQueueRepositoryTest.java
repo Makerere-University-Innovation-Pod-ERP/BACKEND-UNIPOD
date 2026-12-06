@@ -45,23 +45,15 @@ class RefinementQueueRepositoryTest {
     private static final Map<SubmissionStage, List<SubmissionStage>> PATHS = Map.ofEntries(
             Map.entry(SubmissionStage.DRAFT, List.of()),
             Map.entry(SubmissionStage.SUBMITTED, List.of()),
-            Map.entry(SubmissionStage.IN_FACT_FINDING, List.of(SubmissionStage.FORWARDED,
-                    SubmissionStage.IN_FACT_FINDING)),
-            Map.entry(SubmissionStage.READY_FOR_REVIEW, List.of(SubmissionStage.FORWARDED,
-                    SubmissionStage.IN_FACT_FINDING, SubmissionStage.READY_FOR_REVIEW)),
-            Map.entry(SubmissionStage.IN_REVIEW, List.of(SubmissionStage.FORWARDED,
-                    SubmissionStage.IN_FACT_FINDING, SubmissionStage.READY_FOR_REVIEW, SubmissionStage.IN_REVIEW)),
-            Map.entry(SubmissionStage.IMPROVEMENT_REQUESTED, List.of(SubmissionStage.FORWARDED,
-                    SubmissionStage.IN_FACT_FINDING, SubmissionStage.READY_FOR_REVIEW, SubmissionStage.IN_REVIEW,
+            Map.entry(SubmissionStage.READY_FOR_REVIEW, List.of(SubmissionStage.FORWARDED, SubmissionStage.READY_FOR_REVIEW)),
+            Map.entry(SubmissionStage.IN_REVIEW, List.of(SubmissionStage.FORWARDED, SubmissionStage.READY_FOR_REVIEW, SubmissionStage.IN_REVIEW)),
+            Map.entry(SubmissionStage.IMPROVEMENT_REQUESTED, List.of(SubmissionStage.FORWARDED, SubmissionStage.READY_FOR_REVIEW, SubmissionStage.IN_REVIEW,
                     SubmissionStage.IMPROVEMENT_REQUESTED)),
-            Map.entry(SubmissionStage.RESUBMITTED, List.of(SubmissionStage.FORWARDED,
-                    SubmissionStage.IN_FACT_FINDING, SubmissionStage.READY_FOR_REVIEW, SubmissionStage.IN_REVIEW,
+            Map.entry(SubmissionStage.RESUBMITTED, List.of(SubmissionStage.FORWARDED, SubmissionStage.READY_FOR_REVIEW, SubmissionStage.IN_REVIEW,
                     SubmissionStage.IMPROVEMENT_REQUESTED, SubmissionStage.RESUBMITTED)),
-            Map.entry(SubmissionStage.COMPLETED, List.of(SubmissionStage.FORWARDED,
-                    SubmissionStage.IN_FACT_FINDING, SubmissionStage.READY_FOR_REVIEW, SubmissionStage.IN_REVIEW,
+            Map.entry(SubmissionStage.COMPLETED, List.of(SubmissionStage.FORWARDED, SubmissionStage.READY_FOR_REVIEW, SubmissionStage.IN_REVIEW,
                     SubmissionStage.CONFIRMED_AS_PROJECT, SubmissionStage.IN_PROGRESS, SubmissionStage.COMPLETED)),
-            Map.entry(SubmissionStage.CLOSED, List.of(SubmissionStage.FORWARDED,
-                    SubmissionStage.IN_FACT_FINDING, SubmissionStage.READY_FOR_REVIEW, SubmissionStage.IN_REVIEW,
+            Map.entry(SubmissionStage.CLOSED, List.of(SubmissionStage.FORWARDED, SubmissionStage.READY_FOR_REVIEW, SubmissionStage.IN_REVIEW,
                     SubmissionStage.CLOSED))
     );
 
@@ -167,7 +159,7 @@ class RefinementQueueRepositoryTest {
     @Test
     void briefsInOtherStagesAreNeverReturnedWhateverTheirRequests() {
         List<SubmissionStage> others = List.of(SubmissionStage.IN_REVIEW, SubmissionStage.READY_FOR_REVIEW,
-                SubmissionStage.IN_FACT_FINDING, SubmissionStage.CLOSED, SubmissionStage.COMPLETED,
+                SubmissionStage.FORWARDED, SubmissionStage.CLOSED, SubmissionStage.COMPLETED,
                 SubmissionStage.DRAFT, SubmissionStage.SUBMITTED);
         long n = 100;
         for (SubmissionStage stage : others) {
@@ -360,7 +352,7 @@ class RefinementQueueRepositoryTest {
     void briefsInOtherStagesAreNotCounted() {
         long n = 2400;
         for (SubmissionStage stage : List.of(SubmissionStage.IN_REVIEW, SubmissionStage.READY_FOR_REVIEW,
-                SubmissionStage.IN_FACT_FINDING, SubmissionStage.CLOSED, SubmissionStage.COMPLETED,
+                SubmissionStage.FORWARDED, SubmissionStage.CLOSED, SubmissionStage.COMPLETED,
                 SubmissionStage.DRAFT, SubmissionStage.SUBMITTED)) {
             brief(n, stage);
             request(n, 1, RefinementStatus.OPEN, TODAY.minusDays(3));

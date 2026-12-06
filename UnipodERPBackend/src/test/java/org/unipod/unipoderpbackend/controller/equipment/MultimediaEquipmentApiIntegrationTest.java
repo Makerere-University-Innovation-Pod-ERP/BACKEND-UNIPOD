@@ -75,7 +75,7 @@ class MultimediaEquipmentApiIntegrationTest {
     @Test
     void everyReadRoleMayList() throws Exception {
         for (String role : List.of("ADMINISTRATOR", "DEPARTMENT_COORDINATOR", "INNOVATION_COORDINATOR", "RECEPTIONIST",
-                "FACT_FINDING_OFFICER", "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER")) {
+                "REVIEWER", "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER")) {
             mockMvc.perform(get(PATH).with(EquipmentFixtures.as(role))).andExpect(status().isOk());
         }
     }

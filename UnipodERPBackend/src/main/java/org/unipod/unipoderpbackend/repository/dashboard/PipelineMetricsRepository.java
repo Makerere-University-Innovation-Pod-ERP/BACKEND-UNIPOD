@@ -42,7 +42,7 @@ public class PipelineMetricsRepository {
                     ) AS intake,
                     count(*) FILTER (
                         WHERE s.stage IN ('FORWARDED', 'IN_FACT_FINDING')
-                    ) AS fact_finding,
+                    ) AS forwarded,
                     count(*) FILTER (
                         WHERE s.stage IN ('READY_FOR_REVIEW', 'IN_REVIEW', 'RESUBMITTED')
                     ) AS under_review,
@@ -61,7 +61,7 @@ public class PipelineMetricsRepository {
                 (result, row) -> {
                     Map<DashboardPipelineStage, Long> pipeline = new EnumMap<>(DashboardPipelineStage.class);
                     pipeline.put(DashboardPipelineStage.INTAKE, result.getLong("intake"));
-                    pipeline.put(DashboardPipelineStage.FACT_FINDING, result.getLong("fact_finding"));
+                    pipeline.put(DashboardPipelineStage.FORWARDED, result.getLong("forwarded"));
                     pipeline.put(DashboardPipelineStage.UNDER_REVIEW, result.getLong("under_review"));
                     pipeline.put(DashboardPipelineStage.REFINEMENT_REQUESTED,
                             result.getLong("refinement_requested"));
@@ -88,8 +88,8 @@ public class PipelineMetricsRepository {
                     CASE s.stage
                         WHEN 'SUBMITTED' THEN 'Awaiting intake review'
                         WHEN 'AWAITING_INFORMATION' THEN 'Awaiting submitter information'
-                        WHEN 'FORWARDED' THEN 'Awaiting fact-finding'
-                        WHEN 'IN_FACT_FINDING' THEN 'Fact-finding in progress'
+                        WHEN 'FORWARDED' THEN 'Awaiting reviewer assignment'
+                        WHEN 'IN_FACT_FINDING' THEN 'Awaiting reviewer assignment'
                         WHEN 'READY_FOR_REVIEW' THEN 'Awaiting review assignment'
                         WHEN 'IN_REVIEW' THEN 'Review in progress'
                         WHEN 'IMPROVEMENT_REQUESTED' THEN 'Updated information requested'

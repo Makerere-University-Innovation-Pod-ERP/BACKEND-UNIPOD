@@ -356,7 +356,7 @@ class ReviewQueueApiIntegrationTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "INNOVATION_COORDINATOR", "ADMINISTRATOR", "FACT_FINDING_OFFICER", "SUBMITTER",
+            "INNOVATION_COORDINATOR", "ADMINISTRATOR", "SUBMITTER",
             "RECEPTIONIST", "SECTOR_OFFICER", "IP_LIAISON", "OBSERVER"
     })
     void otherRolesAreForbidden(String role) throws Exception {
@@ -567,7 +567,7 @@ class ReviewQueueApiIntegrationTest {
     private Submission advance(Submission brief, SubmissionStage target) {
         Instant time = Instant.parse("2026-11-01T10:00:00Z");
         List<SubmissionStage> path = new ArrayList<>(List.of(
-                SubmissionStage.FORWARDED, SubmissionStage.IN_FACT_FINDING, SubmissionStage.IN_REVIEW));
+                SubmissionStage.FORWARDED, SubmissionStage.IN_REVIEW));
         for (SubmissionStage stage : path) {
             brief.transitionTo(stage, time);
             if (stage == target) {

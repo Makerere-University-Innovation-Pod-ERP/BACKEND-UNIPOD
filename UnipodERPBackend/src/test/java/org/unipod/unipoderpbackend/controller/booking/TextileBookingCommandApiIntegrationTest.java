@@ -38,7 +38,7 @@ import tools.jackson.databind.JsonNode;
 @Transactional
 class TextileBookingCommandApiIntegrationTest {
     private static final String[] NON_MANAGE_ROLES = {
-            "INNOVATION_COORDINATOR", "RECEPTIONIST", "FACT_FINDING_OFFICER", "REVIEWER",
+            "INNOVATION_COORDINATOR", "RECEPTIONIST", "REVIEWER",
             "SECTOR_OFFICER", "IP_LIAISON", "FINANCE_OFFICER", "OBSERVER", "SUBMITTER"
     };
     // Far in the future, so sign-up is open whatever day the tests run.
