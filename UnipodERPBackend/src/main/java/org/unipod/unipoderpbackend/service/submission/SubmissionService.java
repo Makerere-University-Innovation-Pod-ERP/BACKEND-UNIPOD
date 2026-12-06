@@ -111,6 +111,7 @@ public class SubmissionService {
     private final RefinementRequestService refinementRequests;
     private final UploadedDocumentService uploadedDocuments;
     private final AuditTrail auditTrail;
+    private final SubmitterProgressNotificationService progressNotifications;
     private final String receptionEmail;
     private final Clock clock;
     private final ApplicationEventPublisher events;
@@ -130,6 +131,7 @@ public class SubmissionService {
             RefinementRequestService refinementRequests,
             UploadedDocumentService uploadedDocuments,
             AuditTrail auditTrail,
+            SubmitterProgressNotificationService progressNotifications,
             @Value("${notifications.reception.email:}")
             String receptionEmail,
             Clock clock,
@@ -148,6 +150,7 @@ public class SubmissionService {
         this.refinementRequests = refinementRequests;
         this.uploadedDocuments = uploadedDocuments;
         this.auditTrail = auditTrail;
+        this.progressNotifications = progressNotifications;
         this.receptionEmail = receptionEmail;
         this.clock = clock;
         this.events = events;
@@ -194,6 +197,7 @@ public class SubmissionService {
                 caseYear(now)
         ));
         submissions.save(submission);
+        progressNotifications.stageEntered(submission, null, SubmissionStage.DRAFT);
         stageHistory.save(new CaseStageHistory(
                 UUID.randomUUID(),
                 submission.getId(),
@@ -263,6 +267,7 @@ public class SubmissionService {
         );
         applyIntakeDetails(submission, request);
         submissions.save(submission);
+        progressNotifications.stageEntered(submission, null, SubmissionStage.DRAFT);
         stageHistory.save(new CaseStageHistory(
                 UUID.randomUUID(),
                 submission.getId(),
@@ -391,6 +396,7 @@ public class SubmissionService {
                 ? caseCodeGenerator.next(submission.getCategory(), year)
                 : submission.getCode();
         submission.register(code, receivedAt, actor);
+        progressNotifications.stageEntered(submission, previousStage, SubmissionStage.SUBMITTED);
         stageHistory.save(new CaseStageHistory(
                 UUID.randomUUID(),
                 submission.getId(),
@@ -422,6 +428,7 @@ public class SubmissionService {
                 ? caseCodeGenerator.next(submission.getCategory(), caseYear(now))
                 : submission.getCode();
         submission.submit(code, now);
+        progressNotifications.stageEntered(submission, previousStage, SubmissionStage.SUBMITTED);
         stageHistory.save(new CaseStageHistory(
                 UUID.randomUUID(),
                 submission.getId(),
@@ -647,6 +654,7 @@ public class SubmissionService {
                     ? caseCodeGenerator.next(submission.getCategory(), caseYear(now))
                     : submission.getCode();
             submission.register(code, now, actor);
+            progressNotifications.stageEntered(submission, draftStage, SubmissionStage.SUBMITTED);
             stageHistory.save(new CaseStageHistory(
                     UUID.randomUUID(),
                     submission.getId(),
@@ -658,6 +666,7 @@ public class SubmissionService {
         }
         SubmissionStage previousStage = submission.getStage();
         submission.forward(sector, note, actor, now);
+        progressNotifications.stageEntered(submission, previousStage, SubmissionStage.FORWARDED);
         events.publishEvent(new SubmissionForwardedEvent(submission, sector, actor, now));
         stageHistory.save(new CaseStageHistory(
                 UUID.randomUUID(),

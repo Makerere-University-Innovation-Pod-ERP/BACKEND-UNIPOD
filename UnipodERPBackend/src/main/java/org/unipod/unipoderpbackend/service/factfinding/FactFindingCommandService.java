@@ -28,6 +28,7 @@ import org.unipod.unipoderpbackend.repository.factfinding.FactFindingRepository;
 import org.unipod.unipoderpbackend.repository.submission.CaseStageHistoryRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
+import org.unipod.unipoderpbackend.service.submission.SubmitterProgressNotificationService;
 import org.unipod.unipoderpbackend.service.submission.SubmissionVisibility;
 
 @Service
@@ -43,6 +44,7 @@ public class FactFindingCommandService {
     private final FactFindingRepository checks;
     private final CaseStageHistoryRepository history;
     private final AuditTrail auditTrail;
+    private final SubmitterProgressNotificationService progressNotifications;
     private final Clock clock;
 
     public FactFindingCommandService(
@@ -50,12 +52,14 @@ public class FactFindingCommandService {
             FactFindingRepository checks,
             CaseStageHistoryRepository history,
             AuditTrail auditTrail,
+            SubmitterProgressNotificationService progressNotifications,
             Clock clock
     ) {
         this.submissions = submissions;
         this.checks = checks;
         this.history = history;
         this.auditTrail = auditTrail;
+        this.progressNotifications = progressNotifications;
         this.clock = clock;
     }
 
@@ -109,6 +113,7 @@ public class FactFindingCommandService {
         check.complete(FactFindingResult.READY_FOR_REVIEW, now);
         persist(check);
         brief.transitionTo(SubmissionStage.READY_FOR_REVIEW, now);
+        progressNotifications.stageEntered(brief, previousStage, SubmissionStage.READY_FOR_REVIEW);
         history.save(new CaseStageHistory(
                 UUID.randomUUID(),
                 briefId,
