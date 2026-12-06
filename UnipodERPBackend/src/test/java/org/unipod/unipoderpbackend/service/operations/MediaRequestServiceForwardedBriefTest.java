@@ -2,6 +2,7 @@ package org.unipod.unipoderpbackend.service.operations;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -93,7 +94,35 @@ class MediaRequestServiceForwardedBriefTest {
     }
 
     @Test
-    void doesNotCreateMediaRequestsForNonServiceBriefs() {
+    void forwardingStudentAndGeneralBriefsToMultimediaAlsoCreatesBoardItems() {
+        for (SubmissionCategory category : new SubmissionCategory[] {SubmissionCategory.STUDENT, SubmissionCategory.GENERAL}) {
+            UUID briefId = UUID.randomUUID();
+            Submission submission = mock(Submission.class);
+            Sector sector = mock(Sector.class);
+            when(submission.getId()).thenReturn(briefId);
+            when(submission.getCategory()).thenReturn(category);
+            when(submission.getSubmitterId()).thenReturn("owner@example.test");
+            when(submission.getTitle()).thenReturn("Brief " + category);
+            when(sector.getName()).thenReturn("Multimedia");
+            when(departments.isSectorName(DepartmentCode.MULTIMEDIA, "Multimedia")).thenReturn(true);
+            when(mediaRequests.existsByBriefId(briefId)).thenReturn(false);
+            when(mediaRequests.nextCodeSeq()).thenReturn(20L);
+
+            service.createFromForwardedMultimediaBrief(
+                    new SubmissionForwardedEvent(submission, sector, "reception@test.local", NOW));
+
+            ArgumentCaptor<MediaRequest> request = ArgumentCaptor.forClass(MediaRequest.class);
+            verify(mediaRequests, atLeastOnce()).saveAndFlush(request.capture());
+            MediaRequest saved = request.getValue();
+            assertEquals(briefId, saved.getBriefId());
+            assertEquals("REQUESTED", saved.getStatus());
+            assertEquals(category == SubmissionCategory.STUDENT ? "Student project" : "General innovation",
+                    saved.getDescription());
+        }
+    }
+
+    @Test
+    void doesNotCreateMediaRequestsForOtherDepartmentsEvenForGeneralBriefs() {
         Submission submission = mock(Submission.class);
         Sector sector = mock(Sector.class);
         when(submission.getCategory()).thenReturn(SubmissionCategory.GENERAL);

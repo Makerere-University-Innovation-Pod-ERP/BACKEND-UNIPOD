@@ -112,8 +112,9 @@ public class MediaRequestService {
     @Transactional
     public void createFromForwardedMultimediaBrief(SubmissionForwardedEvent event) {
         Submission submission = event.submission();
-        if (submission.getCategory() != SubmissionCategory.SERVICE_REQUEST
-                || !departments.isSectorName(DepartmentCode.MULTIMEDIA, event.sector().getName())
+        // Every pathway reception can forward (service request, student project, general innovation)
+        // lands on the media board once it reaches Multimedia.
+        if (!departments.isSectorName(DepartmentCode.MULTIMEDIA, event.sector().getName())
                 || mediaRequests.existsByBriefId(submission.getId())) {
             return;
         }
@@ -130,13 +131,28 @@ public class MediaRequestService {
                 normalizeIdentity(submission.getSubmitterId()),
                 submission.getTitle(),
                 now);
-        request.assign(null, null, null, submission.getServiceRequested(), now);
+        request.assign(null, null, null, forwardedBriefDescription(submission), now);
         mediaRequests.saveAndFlush(request);
         auditTrail.record(event.actor(), "media_request.created_from_brief", "media_request", request.getId(), null,
                 AuditTrail.details(
                         "code", code,
                         "briefId", submission.getId().toString(),
                         "status", request.getStatus()));
+    }
+
+    private static String forwardedBriefDescription(Submission submission) {
+        String requested = submission.getServiceRequested();
+        if (requested != null && !requested.isBlank()) {
+            return requested;
+        }
+        SubmissionCategory category = submission.getCategory();
+        if (category == SubmissionCategory.STUDENT) {
+            return "Student project";
+        }
+        if (category == SubmissionCategory.GENERAL) {
+            return "General innovation";
+        }
+        return null;
     }
 
     @Transactional(readOnly = true)
