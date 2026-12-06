@@ -16,6 +16,7 @@ import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionCategory;
 import org.unipod.unipoderpbackend.model.submission.DocumentStatus;
 import org.unipod.unipoderpbackend.model.submission.DocumentType;
+import org.unipod.unipoderpbackend.model.submission.SubmissionDocument;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
 import org.unipod.unipoderpbackend.exception.submission.SubmissionConflictException;
 import org.unipod.unipoderpbackend.exception.submission.SubmissionNotFoundException;
@@ -225,6 +226,48 @@ class SubmissionServiceReplyTest {
         );
 
         verify(submissions, never()).delete(any(Submission.class));
+    }
+
+    @Test
+    void submitterCanLoadOnlyTheirOwnDraftWithItsStoredDocuments() {
+        Submission submission = submission(SubmissionStage.DRAFT);
+        SubmissionDocument document = mock(SubmissionDocument.class);
+        UUID documentId = UUID.randomUUID();
+        when(document.getId()).thenReturn(documentId);
+        when(document.getName()).thenReturn("Project brief");
+        when(document.getOriginalFilename()).thenReturn("brief.pdf");
+        when(document.getDocumentType()).thenReturn(DocumentType.PROJECT_BRIEF);
+        when(document.getStatus()).thenReturn(DocumentStatus.SUBMITTED);
+        when(submissions.findByIdAndSubmitterId(CASE_ID, "owner"))
+                .thenReturn(Optional.of(submission));
+        when(documents.findAllBySubmissionIdOrderByCreatedAtAscIdAsc(CASE_ID))
+                .thenReturn(List.of(document));
+
+        var result = service.draftForSubmitter(CASE_ID, "owner");
+
+        assertEquals(CASE_ID, result.id());
+        assertEquals(SubmissionCategory.GENERAL, result.category());
+        assertEquals(documentId, result.documents().get(0).id());
+        assertEquals("Project brief", result.documents().get(0).name());
+        assertEquals("brief.pdf", result.documents().get(0).originalFilename());
+    }
+
+    @Test
+    void submitterCannotLoadAnotherUsersDraftOrResumeASubmittedBrief() {
+        when(submissions.findByIdAndSubmitterId(CASE_ID, "other"))
+                .thenReturn(Optional.empty());
+        assertThrows(
+                SubmissionNotFoundException.class,
+                () -> service.draftForSubmitter(CASE_ID, "other")
+        );
+
+        when(submissions.findByIdAndSubmitterId(CASE_ID, "owner"))
+                .thenReturn(Optional.of(submission(SubmissionStage.SUBMITTED)));
+        assertThrows(
+                SubmissionConflictException.class,
+                () -> service.draftForSubmitter(CASE_ID, "owner")
+        );
+        verify(documents, never()).findAllBySubmissionIdOrderByCreatedAtAscIdAsc(CASE_ID);
     }
 
     private static ReplySubmissionRequest reply(String note) {

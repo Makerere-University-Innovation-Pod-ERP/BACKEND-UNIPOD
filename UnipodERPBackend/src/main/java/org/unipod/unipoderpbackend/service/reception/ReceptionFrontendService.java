@@ -79,7 +79,7 @@ public class ReceptionFrontendService {
     public ReceptionHomeResponse home(String q, Authentication auth) {
         List<ReceptionBriefSummaryResponse> items = listActive(q, auth);
         long waiting = items.stream().filter(i -> "SUBMITTED".equals(i.stage())).count();
-        long missing = items.stream().filter(i -> "AWAITING_INFORMATION".equals(i.stage())).count();
+        long missing = items.stream().filter(i -> i.missingCount() > 0).count();
         Instant recentCutoff = clock.instant().minusSeconds(7L * 24 * 3600);
         long recent = items.stream().filter(i -> parseInstant(i.updatedAt()).isAfter(recentCutoff)).count();
         return new ReceptionHomeResponse(new ReceptionCountersResponse(waiting, missing, recent), items);

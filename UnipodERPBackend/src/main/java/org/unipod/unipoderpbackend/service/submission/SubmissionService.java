@@ -42,6 +42,7 @@ import org.unipod.unipoderpbackend.dto.submission.RequestInfoAliasRequest;
 import org.unipod.unipoderpbackend.dto.submission.RequestInformationRequest;
 import org.unipod.unipoderpbackend.dto.submission.SubmissionConfirmationResponse;
 import org.unipod.unipoderpbackend.dto.submission.SubmissionResponse;
+import org.unipod.unipoderpbackend.dto.submission.SubmitterDraftResponse;
 import org.unipod.unipoderpbackend.dto.submission.SubmitterPendingAction;
 import org.unipod.unipoderpbackend.dto.submission.SubmitterSubmissionResponse;
 import org.unipod.unipoderpbackend.dto.submission.SubmitterTab;
@@ -1209,6 +1210,23 @@ public class SubmissionService {
     public CaseFileResponse caseFile(UUID id) {
         Submission submission = submissions.findById(id)
                 .orElseThrow(() -> new SubmissionNotFoundException(id));
+        return caseFile(submission);
+    }
+
+    @Transactional(readOnly = true)
+    public SubmitterDraftResponse draftForSubmitter(UUID id, String submitterId) {
+        Submission submission = submissions.findByIdAndSubmitterId(id, submitterId)
+                .orElseThrow(() -> new SubmissionNotFoundException(id));
+        if (submission.getStage() != SubmissionStage.DRAFT) {
+            throw new SubmissionConflictException("Only a draft submission can be resumed.");
+        }
+        List<SubmissionDocument> storedDocuments = documents
+                .findAllBySubmissionIdOrderByCreatedAtAscIdAsc(id);
+        return SubmitterDraftResponse.from(submission, storedDocuments);
+    }
+
+    private CaseFileResponse caseFile(Submission submission) {
+        UUID id = submission.getId();
         List<DocumentResponse> documentResponses = documents
                 .findAllBySubmissionIdOrderByCreatedAtAscIdAsc(id)
                 .stream()

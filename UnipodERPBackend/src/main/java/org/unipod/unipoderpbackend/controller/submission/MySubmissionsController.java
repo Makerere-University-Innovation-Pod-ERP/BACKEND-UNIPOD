@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.unipod.unipoderpbackend.dto.PageResponse;
 import org.unipod.unipoderpbackend.dto.submission.SubmissionsSummaryResponse;
 import org.unipod.unipoderpbackend.dto.submission.SubmitterCapabilitiesResponse;
+import org.unipod.unipoderpbackend.dto.submission.SubmitterDraftResponse;
 import org.unipod.unipoderpbackend.dto.submission.SubmitterSubmissionResponse;
 import org.unipod.unipoderpbackend.dto.submission.SubmitterTab;
 import org.unipod.unipoderpbackend.service.submission.SubmissionService;
@@ -56,6 +57,15 @@ public class MySubmissionsController {
             Authentication authentication
     ) {
         return submissions.forSubmitter(id, authentication.getName());
+    }
+
+    @GetMapping("/submissions/{id}/draft")
+    @PreAuthorize("hasRole('SUBMITTER')")
+    public SubmitterDraftResponse draft(
+            @PathVariable UUID id,
+            Authentication authentication
+    ) {
+        return submissions.draftForSubmitter(id, authentication.getName());
     }
 
     @DeleteMapping("/submissions/{id}")
