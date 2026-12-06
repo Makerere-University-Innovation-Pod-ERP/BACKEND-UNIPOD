@@ -93,7 +93,9 @@ class TrainingSessionServiceTest {
                 facilities,
                 timetable,
                 instructorAvailability,
-                entityManager);
+                entityManager,
+                org.mockito.Mockito.mock(org.unipod.unipoderpbackend.service.submitter.SubmitterDirectoryService.class),
+                org.mockito.Mockito.mock(org.unipod.unipoderpbackend.service.notification.NotificationService.class));
     }
 
     @Test

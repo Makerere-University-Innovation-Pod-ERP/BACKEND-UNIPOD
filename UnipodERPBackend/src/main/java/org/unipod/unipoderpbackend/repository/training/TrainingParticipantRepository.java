@@ -14,6 +14,23 @@ public interface TrainingParticipantRepository extends JpaRepository<TrainingPar
     Optional<TrainingParticipant> findByInvoiceId(UUID invoiceId);
 
     boolean existsBySessionId(UUID sessionId);
+
+    @Query("""
+            select p from TrainingParticipant p
+            where p.submitterId = :submitterId
+              and p.status <> org.unipod.unipoderpbackend.model.training.RegistrationStatus.CANCELLED
+            order by p.registeredAt desc, p.id desc
+            """)
+    List<TrainingParticipant> findActiveBySubmitterId(@Param("submitterId") UUID submitterId);
+
+    @Query("""
+            select count(p) > 0 from TrainingParticipant p
+            where p.sessionId = :sessionId
+              and p.submitterId = :submitterId
+              and p.status <> org.unipod.unipoderpbackend.model.training.RegistrationStatus.CANCELLED
+            """)
+    boolean existsActiveSubmitter(@Param("sessionId") UUID sessionId, @Param("submitterId") UUID submitterId);
+
     @Query("""
             select p from TrainingParticipant p
             where p.sessionId in :sessionIds
