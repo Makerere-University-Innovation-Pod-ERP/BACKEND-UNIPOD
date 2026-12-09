@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.unipod.unipoderpbackend.dto.media.MediaBoardRequest;
 import org.unipod.unipoderpbackend.dto.media.UpdateMediaDetailsRequest;
 import org.unipod.unipoderpbackend.dto.media.UpdateMediaStatusRequest;
+import org.unipod.unipoderpbackend.dto.operations.MediaDeliverRequest;
 import org.unipod.unipoderpbackend.security.CurrentActor;
 import org.unipod.unipoderpbackend.service.media.MediaBoardService;
 
@@ -48,6 +50,15 @@ public class MediaBoardEditController {
     public MediaBoardRequest changeStatus(
             @PathVariable UUID id, @Valid @RequestBody UpdateMediaStatusRequest request, Authentication authentication) {
         return board.changeStatus(id, request.status(), currentActor.from(authentication));
+    }
+
+    @PostMapping("/{id}/deliver")
+    @PreAuthorize(MANAGE_ROLES)
+    public MediaBoardRequest deliver(
+            @PathVariable UUID id,
+            @Valid @RequestBody MediaDeliverRequest request,
+            Authentication authentication) {
+        return board.deliver(id, request, currentActor.from(authentication));
     }
 
     @PatchMapping("/{id}/details")

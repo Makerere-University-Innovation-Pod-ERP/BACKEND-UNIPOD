@@ -8,6 +8,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -63,13 +64,21 @@ class MediaBoardEditApiIntegrationTest {
         UUID id = MediaBoardTestData.request(jdbcTemplate, "Open day", "REQUESTED", NOW);
         OperationsTestData.invoice(jdbcTemplate, "REQUEST", id.toString(), "owner@test.local", "PAID", NOW);
 
-        for (String next : new String[] {"SCHEDULED", "IN_PRODUCTION", "DELIVERED"}) {
+        for (String next : new String[] {"SCHEDULED", "IN_PRODUCTION"}) {
             JsonNode card = ZodShape.parse(mockMvc.perform(moveTo(id, next, admin()))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
             MediaBoardReadApiIntegrationTest.REQUEST_SHAPE.check(card);
             assertEquals(next, card.get("status").asString());
             assertEquals(id.toString(), card.get("id").asString());
         }
+
+        JsonNode delivered = ZodShape.parse(mockMvc.perform(deliver(id, """
+                        {"delivery_links":[{"name":"Final cut","url":"https://example.com/final.mp4","type":"video","size":1024}],
+                         "file_ids":[],
+                         "note_to_submitter":"Ready for download"}""", admin()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        MediaBoardReadApiIntegrationTest.REQUEST_SHAPE.check(delivered);
+        assertEquals("DELIVERED", delivered.get("status").asString());
 
         List<Map<String, Object>> lines = AuditTestSupport.lines(entityManager, jdbcTemplate, id);
         assertEquals(3, lines.size());
@@ -78,6 +87,7 @@ class MediaBoardEditApiIntegrationTest {
         assertEquals("ADMINISTRATOR", lines.get(0).get("actor_role"));
         assertEquals("REQUESTED", ZodShape.parse((String) lines.get(0).get("before_value")).get("status").asString());
         assertEquals("SCHEDULED", ZodShape.parse((String) lines.get(0).get("after_value")).get("status").asString());
+        assertEquals("media_request.delivered", lines.get(2).get("action"));
     }
 
     @Test
@@ -85,12 +95,53 @@ class MediaBoardEditApiIntegrationTest {
         UUID id = MediaBoardTestData.request(jdbcTemplate, "Podcast", "IN_PRODUCTION", NOW);
         String email = "admin-" + UUID.randomUUID() + "@test.local";
 
-        mockMvc.perform(moveTo(id, "DELIVERED", user(email).roles("ADMINISTRATOR"))).andExpect(status().isOk());
+        mockMvc.perform(deliver(id, """
+                {"delivery_links":[{"name":"Audio","url":"https://example.com/audio.mp3"}],
+                 "file_ids":[],
+                 "note_to_submitter":"Episode is ready"}""",
+                user(email).roles("ADMINISTRATOR"))).andExpect(status().isOk());
 
         Map<String, Object> row = jdbcTemplate.queryForMap(
-                "SELECT delivered_at, delivered_by FROM media_requests WHERE id = ?", id);
+                "SELECT delivered_at, delivered_by, delivery_payload FROM media_requests WHERE id = ?", id);
         assertNotNull(row.get("delivered_at"));
         assertEquals(email, row.get("delivered_by"));
+        String payload = (String) row.get("delivery_payload");
+        assertNotNull(payload);
+        JsonNode delivery = ZodShape.parse(payload);
+        assertEquals("https://example.com/audio.mp3", delivery.get("delivery_links").get(0).get("url").asString());
+        assertEquals("Episode is ready", delivery.get("note_to_submitter").asString());
+    }
+
+    @Test
+    void statusEndpointRejectsDeliveredAndPointsToDeliverAction() throws Exception {
+        UUID id = MediaBoardTestData.request(jdbcTemplate, "Needs payload", "IN_PRODUCTION", NOW);
+
+        mockMvc.perform(moveTo(id, "DELIVERED", admin()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(
+                        "Use the deliver action to deliver a request with its delivery details."));
+
+        assertEquals("IN_PRODUCTION", jdbcTemplate.queryForObject(
+                "SELECT status FROM media_requests WHERE id = ?", String.class, id));
+    }
+
+    @Test
+    void deliverRejectsEmptyPayloadAndInvalidUrls() throws Exception {
+        UUID id = MediaBoardTestData.request(jdbcTemplate, "Needs files", "IN_PRODUCTION", NOW);
+
+        mockMvc.perform(deliver(id, """
+                {"delivery_links":[],"file_ids":[],"note_to_submitter":"   "}""", admin()))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value(
+                        "Add at least one delivery link, one file, or a note explaining why no files are attached."));
+
+        mockMvc.perform(deliver(id, """
+                {"delivery_links":[{"name":"Bad","url":"javascript:alert(1)"}],"file_ids":[]}""", admin()))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value("Delivery link URL must start with http:// or https://."));
+
+        assertEquals("IN_PRODUCTION", jdbcTemplate.queryForObject(
+                "SELECT status FROM media_requests WHERE id = ?", String.class, id));
     }
 
     @Test
@@ -444,6 +495,12 @@ class MediaBoardEditApiIntegrationTest {
     private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder details(
             UUID id, String body, RequestPostProcessor who) {
         return patch("/operations/media/requests/{id}/details", id).with(who)
+                .contentType(MediaType.APPLICATION_JSON).content(body);
+    }
+
+    private static org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder deliver(
+            UUID id, String body, RequestPostProcessor who) {
+        return post("/operations/media/requests/{id}/deliver", id).with(who)
                 .contentType(MediaType.APPLICATION_JSON).content(body);
     }
 

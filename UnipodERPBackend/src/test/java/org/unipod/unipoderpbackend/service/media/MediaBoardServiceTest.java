@@ -9,10 +9,12 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.unipod.unipoderpbackend.dto.operations.MediaDeliverRequest;
 import org.unipod.unipoderpbackend.exception.media.MediaConflictException;
 import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
 import org.unipod.unipoderpbackend.model.authorization.Actor;
@@ -23,6 +25,7 @@ import org.unipod.unipoderpbackend.repository.operations.MediaRequestRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditService;
 import org.unipod.unipoderpbackend.service.notification.NotificationService;
 import org.unipod.unipoderpbackend.service.operations.DepartmentAccess;
+import tools.jackson.databind.ObjectMapper;
 
 class MediaBoardServiceTest {
     private static final Instant NOW = Instant.parse("2026-11-12T05:00:00Z");
@@ -33,10 +36,11 @@ class MediaBoardServiceTest {
     private final DepartmentAccess access = mock(DepartmentAccess.class);
     private final AuditService audit = mock(AuditService.class);
     private final ServiceRequestProgress progress = mock(ServiceRequestProgress.class);
+    private final ObjectMapper mapper = new ObjectMapper();
     private final MediaBoardService service = new MediaBoardService(
             requests, access, audit,
             mock(NotificationService.class), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC), paymentStatus,
-            progress, mock(org.unipod.unipoderpbackend.repository.operations.DepartmentLookup.class));
+            progress, mock(org.unipod.unipoderpbackend.repository.operations.DepartmentLookup.class), mapper);
     private final Actor actor = new Actor("media@example.org", ApiUserRole.MULTIMEDIA_OFFICER, Set.of());
 
     @Test
@@ -83,7 +87,9 @@ class MediaBoardServiceTest {
     @Test
     void refusesToCancelADeliveredOrCompletedRequest() {
         MediaRequest delivered = request();
-        delivered.deliver(null, "media@example.org", NOW);
+        moveToInProduction(delivered);
+        delivered.deliver("{\"delivery_links\":[],\"file_ids\":[],\"note_to_submitter\":\"Done\"}",
+                "media@example.org", NOW);
         when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(delivered));
 
         MediaConflictException deliveredFailure = assertThrows(
@@ -91,7 +97,9 @@ class MediaBoardServiceTest {
         assertEquals("A delivered or completed request cannot be cancelled.", deliveredFailure.getReason());
 
         MediaRequest completed = request();
-        completed.deliver(null, "media@example.org", NOW);
+        moveToInProduction(completed);
+        completed.deliver("{\"delivery_links\":[],\"file_ids\":[],\"note_to_submitter\":\"Done\"}",
+                "media@example.org", NOW);
         completed.complete(NOW);
         when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(completed));
 
@@ -137,7 +145,10 @@ class MediaBoardServiceTest {
 
         service.changeStatus(REQUEST_ID, MediaBoardStatus.SCHEDULED, actor);
         service.changeStatus(REQUEST_ID, MediaBoardStatus.IN_PRODUCTION, actor);
-        service.changeStatus(REQUEST_ID, MediaBoardStatus.DELIVERED, actor);
+        service.deliver(REQUEST_ID, new MediaDeliverRequest(
+                List.of(new MediaDeliverRequest.DeliveryLink("Final cut", "https://example.com/final.mp4", "video", 1024L)),
+                List.of(),
+                "Ready for download"), actor);
 
         verify(progress, org.mockito.Mockito.times(2))
                 .advance(briefId, SubmissionStage.IN_PROGRESS, actor.email());
@@ -147,5 +158,10 @@ class MediaBoardServiceTest {
     private static MediaRequest request() {
         return new MediaRequest(
                 REQUEST_ID, "MRQ-2026-000001", null, null, "owner@example.test", "Photography", NOW);
+    }
+
+    private static void moveToInProduction(MediaRequest request) {
+        request.moveTo(MediaBoardStatus.SCHEDULED, "media@example.org", NOW);
+        request.moveTo(MediaBoardStatus.IN_PRODUCTION, "media@example.org", NOW);
     }
 }
