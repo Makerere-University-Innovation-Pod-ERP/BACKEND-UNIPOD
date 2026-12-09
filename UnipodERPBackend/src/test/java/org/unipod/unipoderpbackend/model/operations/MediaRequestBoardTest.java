@@ -27,7 +27,8 @@ class MediaRequestBoardTest {
         assertEquals("IN_PRODUCTION", request.getStatus());
         assertNull(request.getDeliveredAt());
 
-        request.moveTo(MediaBoardStatus.DELIVERED, "coord@test.local", T1);
+        request.deliver("{\"delivery_links\":[],\"file_ids\":[],\"note_to_submitter\":\"Done\"}",
+                "coord@test.local", T1);
         assertEquals("DELIVERED", request.getStatus());
         assertEquals(T1, request.getDeliveredAt());
         assertEquals("coord@test.local", request.getDeliveredBy());

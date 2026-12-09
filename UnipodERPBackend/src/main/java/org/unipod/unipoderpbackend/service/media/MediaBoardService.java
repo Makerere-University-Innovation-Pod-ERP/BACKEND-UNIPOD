@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.dto.media.MediaBoardRequest;
 import org.unipod.unipoderpbackend.dto.media.MediaStudio;
 import org.unipod.unipoderpbackend.dto.media.UpdateMediaDetailsRequest;
+import org.unipod.unipoderpbackend.dto.operations.MediaDeliverRequest;
 import org.unipod.unipoderpbackend.exception.media.MediaConflictException;
 import org.unipod.unipoderpbackend.exception.media.MediaNotFoundException;
 import org.unipod.unipoderpbackend.exception.operations.InvalidOperationsRequestException;
@@ -30,6 +31,8 @@ import org.unipod.unipoderpbackend.repository.operations.MediaRequestRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditService;
 import org.unipod.unipoderpbackend.service.notification.NotificationService;
 import org.unipod.unipoderpbackend.service.operations.DepartmentAccess;
+import org.unipod.unipoderpbackend.service.operations.MediaRequestService;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Changes made from the media board. Each change locks the request row first, so two people moving the
@@ -50,6 +53,7 @@ public class MediaBoardService {
     private final MediaPaymentStatusResolver paymentStatus;
     private final ServiceRequestProgress progress;
     private final DepartmentLookup departments;
+    private final ObjectMapper mapper;
 
     public MediaBoardService(
             MediaRequestRepository requests,
@@ -59,7 +63,8 @@ public class MediaBoardService {
             Clock clock,
             MediaPaymentStatusResolver paymentStatus,
             ServiceRequestProgress progress,
-            DepartmentLookup departments) {
+            DepartmentLookup departments,
+            ObjectMapper mapper) {
         this.requests = requests;
         this.access = access;
         this.audit = audit;
@@ -68,6 +73,7 @@ public class MediaBoardService {
         this.paymentStatus = paymentStatus;
         this.progress = progress;
         this.departments = departments;
+        this.mapper = mapper;
     }
 
     /** The Multimedia facilities a request can be assigned to. */
@@ -87,6 +93,10 @@ public class MediaBoardService {
     public MediaBoardRequest changeStatus(UUID id, MediaBoardStatus target, Actor actor) {
         access.requireManage(actor, DepartmentCode.MULTIMEDIA);
         MediaRequest request = lock(id);
+        if (target == MediaBoardStatus.DELIVERED) {
+            throw new MediaConflictException(
+                    "Use the deliver action to deliver a request with its delivery details.");
+        }
         request.validateMoveTo(target);
         if (target == MediaBoardStatus.SCHEDULED && !paymentStatus.isConfirmed(request)) {
             throw new MediaConflictException(
@@ -98,9 +108,28 @@ public class MediaBoardService {
         audit.log(AuditEvent.changed(actor, "media_request.status_changed", ENTITY, id,
                 Map.of("status", before), Map.of("status", request.getStatus())));
         syncSubmission(request, target, actor);
-        if (target == MediaBoardStatus.DELIVERED) {
-            notifySubmitter(request);
-        }
+        return view(request);
+    }
+
+    @Transactional
+    public MediaBoardRequest deliver(UUID id, MediaDeliverRequest delivery, Actor actor) {
+        access.requireManage(actor, DepartmentCode.MULTIMEDIA);
+        MediaRequest request = lock(id);
+        request.validateMoveTo(MediaBoardStatus.DELIVERED);
+
+        String payloadJson = MediaRequestService.serializeDeliveryPayload(delivery, mapper);
+        String before = request.getStatus();
+        request.deliver(payloadJson, actor.email(), clock.instant());
+        requests.saveAndFlush(request);
+
+        audit.log(AuditEvent.changed(actor, "media_request.delivered", ENTITY, id,
+                Map.of("status", before),
+                Map.of(
+                        "status", request.getStatus(),
+                        "hasLinks", delivery.delivery_links() != null && !delivery.delivery_links().isEmpty(),
+                        "hasFiles", delivery.file_ids() != null && !delivery.file_ids().isEmpty())));
+        syncSubmission(request, MediaBoardStatus.DELIVERED, actor);
+        notifySubmitter(request, delivery.note_to_submitter());
         return view(request);
     }
 
@@ -177,14 +206,15 @@ public class MediaBoardService {
         return MediaBoardRequest.from(request, studio, paymentStatus.status(request), clock.getZone());
     }
 
-    // Same message the submitter gets when staff deliver through the submitter-facing endpoint.
-    private void notifySubmitter(MediaRequest request) {
+    // Same message pattern as the submitter-facing deliver endpoint.
+    private void notifySubmitter(MediaRequest request, String note) {
         String submitter = request.getSubmitterId();
         if (submitter == null || !EMAIL_IDENTITY.matcher(submitter).matches()) {
             return;
         }
+        String body = (note == null || note.isBlank()) ? "Your media request has been delivered." : note.trim();
         notifications.publish(new NotificationEvent(NotificationType.MEDIA_DELIVERED, Set.of(submitter),
-                "Media delivery: " + request.getCode(), "Your media request has been delivered.",
+                "Media delivery: " + request.getCode(), body,
                 ENTITY, request.getId()));
     }
 

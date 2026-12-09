@@ -60,8 +60,20 @@ public class MediaRequest {
         this.submitterId = submitterId; this.title = title; this.createdAt = now; this.updatedAt = now;
     }
     public void deliver(String payload, String actor, Instant now) {
-        this.deliveryPayload = payload; this.deliveredAt = now; this.deliveredBy = actor;
-        this.status = "DELIVERED"; this.updatedAt = now;
+        MediaBoardStatus current = MediaBoardStatus.shown(status)
+                .orElseThrow(() -> new MediaConflictException("A cancelled request cannot be delivered."));
+        if (current == MediaBoardStatus.DELIVERED) {
+            throw new MediaConflictException("This request has already been delivered.");
+        }
+        if (current != MediaBoardStatus.IN_PRODUCTION) {
+            throw new MediaConflictException(
+                    "A " + label(current) + " request can only move to in production before it can be delivered.");
+        }
+        this.deliveryPayload = payload;
+        this.deliveredAt = now;
+        this.deliveredBy = actor;
+        this.status = "DELIVERED";
+        this.updatedAt = now;
     }
     public void complete(Instant now) {
         if (!"DELIVERED".equals(status)) {
@@ -72,17 +84,17 @@ public class MediaRequest {
         this.updatedAt = now;
     }
     /**
-     * One step forward on the media board (D-039): REQUESTED, SCHEDULED, IN_PRODUCTION, DELIVERED.
+     * One step forward on the media board (D-039): REQUESTED, SCHEDULED, IN_PRODUCTION.
+     * DELIVERED is handled by {@link #deliver(String, String, Instant)} so delivery payload is captured.
      * Skipping a step, repeating one or going back is a conflict, and so is moving a cancelled request.
      */
     public void moveTo(MediaBoardStatus target, String actor, Instant now) {
         validateMoveTo(target);
         if (target == MediaBoardStatus.DELIVERED) {
-            deliver(null, actor, now);
-        } else {
-            this.status = target.name();
-            this.updatedAt = now;
+            throw new MediaConflictException("Use the deliver action to deliver a request with its delivery details.");
         }
+        this.status = target.name();
+        this.updatedAt = now;
     }
 
     public void validateMoveTo(MediaBoardStatus target) {

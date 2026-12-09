@@ -1,5 +1,6 @@
 package org.unipod.unipoderpbackend.service.operations;
 
+import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -40,6 +41,7 @@ import org.unipod.unipoderpbackend.service.audit.AuditTrail;
 import org.unipod.unipoderpbackend.service.notification.NotificationService;
 import org.unipod.unipoderpbackend.service.submission.CaseFileService;
 import org.unipod.unipoderpbackend.service.finance.PriceListService;
+import org.unipod.unipoderpbackend.service.media.ServiceRequestProgress;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -249,17 +251,7 @@ public class MediaRequestService {
         MediaRequest mr = mediaRequests.findByIdForUpdate(id)
                 .orElseThrow(() -> new OperationsNotFoundException("Media request not found."));
         Instant now = clock.instant();
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("delivery_links", request.delivery_links() == null ? List.of() : request.delivery_links());
-        payload.put("file_ids", request.file_ids() == null ? List.of() : request.file_ids());
-        payload.put("note_to_submitter", request.note_to_submitter());
-        String payloadJson;
-        try {
-            payloadJson = mapper.writeValueAsString(payload);
-        } catch (JacksonException exception) {
-            throw new InvalidOperationsRequestException(
-                    "OPERATIONS_INVALID", "Could not serialize media delivery data.", exception);
-        }
+        String payloadJson = serializeDeliveryPayload(request);
         mr.deliver(payloadJson, actor, now);
         mediaRequests.saveAndFlush(mr);
 
@@ -279,6 +271,74 @@ public class MediaRequestService {
         out.put("boardCard", boardCardSubmissionId == null ? null
                 : Map.of("submissionId", boardCardSubmissionId, "status", briefStatus));
         return out;
+    }
+
+    public static String serializeDeliveryPayload(MediaDeliverRequest request, ObjectMapper mapper) {
+        List<MediaDeliverRequest.DeliveryLink> links = request.delivery_links() == null ? List.of() : request.delivery_links();
+        List<UUID> fileIds = request.file_ids() == null ? List.of() : request.file_ids();
+        String note = clean(request.note_to_submitter());
+
+        for (MediaDeliverRequest.DeliveryLink link : links) {
+            validateDeliveryUrl(link.url());
+        }
+
+        boolean hasDeliverable = !links.isEmpty() || !fileIds.isEmpty() || note != null;
+        if (!hasDeliverable) {
+            throw new InvalidOperationsRequestException(
+                    "MEDIA_DELIVERY_EMPTY",
+                    "Add at least one delivery link, one file, or a note explaining why no files are attached.");
+        }
+
+        List<Map<String, Object>> structuredLinks = new ArrayList<>();
+        for (MediaDeliverRequest.DeliveryLink link : links) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("name", clean(link.name()));
+            entry.put("url", link.url().trim());
+            entry.put("type", clean(link.type()));
+            entry.put("size", link.size());
+            structuredLinks.add(entry);
+        }
+
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("delivery_links", structuredLinks);
+        payload.put("file_ids", fileIds);
+        payload.put("note_to_submitter", note);
+        try {
+            return mapper.writeValueAsString(payload);
+        } catch (JacksonException exception) {
+            throw new InvalidOperationsRequestException(
+                    "OPERATIONS_INVALID", "Could not serialize media delivery data.", exception);
+        }
+    }
+
+    private String serializeDeliveryPayload(MediaDeliverRequest request) {
+        return serializeDeliveryPayload(request, mapper);
+    }
+
+    static void validateDeliveryUrl(String value) {
+        if (value == null || value.isBlank()) {
+            throw new InvalidOperationsRequestException("MEDIA_DELIVERY_INVALID_URL", "A delivery link URL is required.");
+        }
+        URI uri;
+        try {
+            uri = URI.create(value.trim());
+        } catch (IllegalArgumentException exception) {
+            throw new InvalidOperationsRequestException("MEDIA_DELIVERY_INVALID_URL", "Delivery link URL is not valid.");
+        }
+        String scheme = uri.getScheme();
+        if (scheme == null || (!scheme.equalsIgnoreCase("https") && !scheme.equalsIgnoreCase("http"))) {
+            throw new InvalidOperationsRequestException(
+                    "MEDIA_DELIVERY_INVALID_URL", "Delivery link URL must start with http:// or https://.");
+        }
+        if (uri.getHost() == null || uri.getHost().isBlank()) {
+            throw new InvalidOperationsRequestException("MEDIA_DELIVERY_INVALID_URL", "Delivery link URL must include a host.");
+        }
+    }
+
+    private static String clean(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
     }
 
     @Transactional
