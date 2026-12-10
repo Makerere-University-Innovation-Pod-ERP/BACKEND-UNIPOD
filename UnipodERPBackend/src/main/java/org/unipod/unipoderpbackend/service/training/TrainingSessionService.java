@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
@@ -25,6 +26,11 @@ import org.unipod.unipoderpbackend.model.training.TrainingParticipant;
 import org.unipod.unipoderpbackend.model.training.TrainingSession;
 import org.unipod.unipoderpbackend.model.training.TrainingTrack;
 import org.unipod.unipoderpbackend.model.auth.AccountKind;
+import org.unipod.unipoderpbackend.model.auth.ApiUser;
+import org.unipod.unipoderpbackend.model.notification.NotificationEvent;
+import org.unipod.unipoderpbackend.model.notification.NotificationType;
+import org.unipod.unipoderpbackend.service.notification.NotificationService;
+import org.unipod.unipoderpbackend.service.submitter.SubmitterDirectoryService;
 import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
 import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.model.booking.BookingStatus;
@@ -60,6 +66,8 @@ public class TrainingSessionService {
     private final TimetableBlockRepository timetable;
     private final TrainingInstructorAvailabilityService instructorAvailability;
     private final EntityManager entityManager;
+    private final SubmitterDirectoryService submitters;
+    private final NotificationService notifications;
 
     public TrainingSessionService(
             TrainingSessionRepository sessions,
@@ -74,7 +82,11 @@ public class TrainingSessionService {
             FacilityRepository facilities,
             TimetableBlockRepository timetable,
             TrainingInstructorAvailabilityService instructorAvailability,
-            EntityManager entityManager) {
+            EntityManager entityManager,
+            SubmitterDirectoryService submitters,
+            NotificationService notifications) {
+        this.submitters = submitters;
+        this.notifications = notifications;
         this.sessions = sessions;
         this.participants = participants;
         this.config = config;
@@ -267,10 +279,17 @@ public class TrainingSessionService {
         if (seatsHeld >= session.getCapacity()) {
             throw new TrainingConflictException("This session is full.");
         }
+        ApiUser submitter = request.submitterId() == null ? null : submitters.requireSubmitter(request.submitterId());
+        if (submitter != null && participants.existsActiveSubmitter(sessionId, submitter.getId())) {
+            throw new TrainingConflictException("This submitter is already registered for the session.");
+        }
         AccountKind participantType = request.participantType() == null
                 ? AccountKind.PUBLIC : request.participantType();
         int fee = session.feeFor(participantType);
-        if (fee > 0 && (request.contactEmail() == null || request.contactEmail().isBlank())) {
+        String contactEmail = request.contactEmail() != null && !request.contactEmail().isBlank()
+                ? request.contactEmail()
+                : (submitter == null ? null : submitter.getEmail());
+        if (fee > 0 && (contactEmail == null || contactEmail.isBlank())) {
             throw new InvalidTrainingException("An email address is required to issue the payment invoice.");
         }
         TrainingParticipant participant = new TrainingParticipant(
@@ -279,10 +298,13 @@ public class TrainingSessionService {
                 request.name(),
                 regNumber,
                 request.department(),
-                request.contactEmail(),
+                contactEmail,
                 participantType,
                 fee,
                 now);
+        if (submitter != null) {
+            participant.linkSubmitter(submitter.getId());
+        }
         try {
             participants.saveAndFlush(participant);
         } catch (DataIntegrityViolationException duplicate) {
@@ -296,7 +318,7 @@ public class TrainingSessionService {
                     .findFirst()
                     .orElse("Multimedia");
             var invoice = invoices.create(new CreateInvoiceRequest(
-                    request.contactEmail().trim(),
+                    contactEmail.trim(),
                     request.name().trim(),
                     departmentName,
                     "Training registration: " + session.getTitle(),
@@ -317,8 +339,19 @@ public class TrainingSessionService {
                         "sessionId", sessionId.toString(),
                         "status", participant.getStatus().name(),
                         "seatsHeld", seatsHeld + 1,
-                        "capacity", session.getCapacity()),
+                        "capacity", session.getCapacity(),
+                        "submitterLinked", submitter != null),
                 session.getDepartmentId()));
+        if (submitter != null) {
+            notifications.publish(new NotificationEvent(
+                    NotificationType.TRAINING_REGISTERED,
+                    Set.of(submitter.getEmail()),
+                    "You are registered for a training session",
+                    "You have been registered for \"" + session.getTitle() + "\"."
+                            + (fee > 0 ? " Payment is required to confirm your seat." : ""),
+                    SESSION_ENTITY,
+                    sessionId));
+        }
         return SessionResponse.from(
                 session, participants.findActiveBySessionIds(List.of(sessionId)), now, clock.getZone());
     }

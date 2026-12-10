@@ -2032,6 +2032,157 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /operations/submitters:
+    get:
+      tags:
+      - Training
+      operationId: searchSubmitters
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      - RECEPTIONIST
+      summary: Find enabled submitter accounts to link to training, mentorship or bookings
+      description: Matches name, email, student number or organisation name (case-insensitive, `%` and `_` ignored).
+        Returns at most 25 results; `limit` defaults to 10.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 25
+      responses:
+        '200':
+          description: Matching submitters
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SubmitterSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /bookings/{bookingId}/participants:
+    get:
+      tags:
+      - Facilities
+      operationId: listBookingParticipants
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: Submitter accounts taking part in a booking (for example podcast guests)
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: bookingId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The linked participants
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BookingParticipant'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags:
+      - Facilities
+      operationId: replaceBookingParticipants
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: Replace the submitter accounts taking part in a booking
+      description: Sends the complete set (empty clears it). Newly added submitters are notified. Every id must be an
+        enabled submitter account (400 otherwise). A Multimedia Officer is limited to Multimedia facilities.
+      security:
+      - bearerAuth: []
+      parameters:
+      - name: bookingId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - submitterIds
+              additionalProperties: false
+              properties:
+                submitterIds:
+                  type: array
+                  maxItems: 20
+                  uniqueItems: true
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: The participants after the change
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BookingParticipant'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /me/training-and-mentorship:
+    get:
+      tags:
+      - Training
+      operationId: getMyTrainingAndMentorship
+      x-required-roles:
+      - SUBMITTER
+      summary: My mentorship follow-ups, training seats and booking participation
+      description: Only records staff have linked to the signed-in submitter account. Read-only.
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: The submitter's own records
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyTrainingAndMentorship'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /me/invoices/{id}/pdf:
     get:
       tags:
@@ -12409,6 +12560,12 @@ components:
           type:
           - string
           - 'null'
+        submitterId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The linked submitter account, if any
         participantType:
           type: string
           enum:
@@ -12634,6 +12791,12 @@ components:
           type: string
           pattern: ^[a-fA-F0-9]{32}$
           description: Current 32-character fingerprint of required published rules
+        submitterId:
+          type: string
+          format: uuid
+          description: Optional enabled submitter account to link to this seat. The submitter sees the seat under
+            `GET /me/training-and-mentorship` and is notified. `contactEmail` defaults to the account email. A
+            submitter cannot hold two live seats in one session (409).
     RecordTrainingAttendanceRequest:
       type: object
       required:
@@ -12669,6 +12832,7 @@ components:
       - outcome
       - nextSteps
       - progressPercent
+      - createdAt
       properties:
         id:
           type: string
@@ -12714,6 +12878,120 @@ components:
           type: integer
           minimum: 0
           maximum: 100
+        createdAt:
+          type: string
+          format: date-time
+          description: When the follow-up was added. Clients use it to list the newest first.
+        menteeUserId:
+          type:
+          - string
+          - 'null'
+          format: uuid
+          description: The mentee's linked submitter account, if any
+    SubmitterSummary:
+      type: object
+      required:
+      - id
+      - email
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        fullName:
+          type:
+          - string
+          - 'null'
+        accountKind:
+          type:
+          - string
+          - 'null'
+          enum:
+          - STUDENT
+          - PUBLIC
+          - ORGANISATION
+          - null
+        studentNumber:
+          type:
+          - string
+          - 'null'
+        organisationName:
+          type:
+          - string
+          - 'null'
+    BookingParticipant:
+      type: object
+      required:
+      - id
+      - email
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        fullName:
+          type:
+          - string
+          - 'null'
+    MyTrainingAndMentorship:
+      type: object
+      required:
+      - followUps
+      - trainingSessions
+      - bookings
+      properties:
+        followUps:
+          type: array
+          items:
+            type: object
+            required: [id, title, mentor, scheduledDate, focus, status, priority, progressPercent]
+            description: Mentor private notes are never included.
+            properties:
+              id: {type: string, format: uuid}
+              title: {type: string}
+              mentor: {type: string}
+              scheduledDate: {type: string, format: date}
+              focus: {type: string}
+              status: {$ref: '#/components/schemas/MentorshipFollowUpStatus'}
+              priority: {type: string}
+              programName: {type: string}
+              cohort: {type: string}
+              outcome: {type: string}
+              nextSteps: {type: string}
+              progressPercent: {type: integer, minimum: 0, maximum: 100}
+              updatedAt: {type: string, format: date-time}
+        trainingSessions:
+          type: array
+          items:
+            type: object
+            required: [participantId, sessionId, title, startsAt, status, attendance, passed, fee]
+            properties:
+              participantId: {type: string, format: uuid}
+              sessionId: {type: string, format: uuid}
+              title: {type: string}
+              facilitator: {type: string}
+              startsAt: {type: string, format: date-time}
+              endsAt: {type: [string, 'null'], format: date-time}
+              venue: {type: [string, 'null']}
+              status: {type: string, enum: [PENDING_PAYMENT, CONFIRMED, CANCELLED]}
+              attendance: {type: string}
+              passed: {type: boolean}
+              fee: {type: integer, minimum: 0}
+        bookings:
+          type: array
+          items:
+            type: object
+            required: [id, reference, facilityName, startsAt, endsAt, status]
+            properties:
+              id: {type: string, format: uuid}
+              reference: {type: string}
+              facilityName: {type: string}
+              purpose: {type: string}
+              startsAt: {type: string, format: date-time}
+              endsAt: {type: string, format: date-time}
+              status: {type: string}
     MentorshipFollowUpStatus:
       type: string
       enum:
@@ -12772,6 +13050,11 @@ components:
           type: integer
           minimum: 0
           maximum: 100
+        menteeUserId:
+          type: string
+          format: uuid
+          description: Optional enabled submitter account for the mentee. The mentee is notified and sees the
+            follow-up (without the mentor's private notes) under `GET /me/training-and-mentorship`.
     UpdateMentorshipFollowUpRequest:
       type: object
       required:
@@ -21263,6 +21546,37 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ReceptionDocument'
+        latestReply:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/ReceptionReply'
+    ReceptionReply:
+      type: object
+      description: The submitter's latest answer to a more-information request.
+      properties:
+        repliedAt:
+          type: string
+          format: date-time
+        repliedBy:
+          type: string
+        note:
+          type: string
+        answers:
+          type: array
+          items:
+            type: object
+            properties:
+              label:
+                type: string
+              kind:
+                type: string
+                enum: [INFORMATION, DOCUMENT]
+              documentId:
+                type: string
+                nullable: true
+              documentName:
+                type: string
+                nullable: true
     ReceptionDocument:
       type: object
       properties:

@@ -65,6 +65,9 @@ public class MentorshipFollowUp {
     @Column(nullable = false, length = 10)
     private FollowUpPriority priority;
 
+    @Column(name = "mentee_user_id")
+    private UUID menteeUserId;
+
     @Version
     @Column(nullable = false)
     private long version;
@@ -241,6 +244,15 @@ public class MentorshipFollowUp {
             throw new InvalidTrainingException("Follow-up details must not exceed " + maxLength + " characters.");
         }
         return cleanValue;
+    }
+
+    /** Links the follow-up to the mentee's submitter account; the free-text mentee name stays as the display name. */
+    public void linkMentee(UUID userId) {
+        this.menteeUserId = userId;
+    }
+
+    public UUID getMenteeUserId() {
+        return menteeUserId;
     }
 
     public UUID getId() {

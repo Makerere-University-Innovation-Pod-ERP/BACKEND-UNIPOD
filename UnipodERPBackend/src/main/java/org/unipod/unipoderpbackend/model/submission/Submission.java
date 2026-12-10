@@ -681,15 +681,14 @@ public class Submission {
     }
 
     /**
-     * Follows the department's work on a service request. Service requests are not reviewed like
-     * briefs, so they go from forwarded to in progress and then completed. Returns false when there
-     * is nothing to change.
+     * Follows the department's work on a forwarded brief of any pathway (service request, student
+     * project or general innovation): forwarded goes to in progress and then completed. A brief that has
+     * already moved on, for example into review, is left alone. Returns false when there is nothing to change.
      */
     public boolean progressServiceRequest(SubmissionStage nextStage, Instant time) {
-        boolean validTransition = category == SubmissionCategory.SERVICE_REQUEST
-                && ((nextStage == SubmissionStage.IN_PROGRESS && stage == SubmissionStage.FORWARDED)
+        boolean validTransition = (nextStage == SubmissionStage.IN_PROGRESS && stage == SubmissionStage.FORWARDED)
                 || (nextStage == SubmissionStage.COMPLETED
-                && (stage == SubmissionStage.FORWARDED || stage == SubmissionStage.IN_PROGRESS)));
+                && (stage == SubmissionStage.FORWARDED || stage == SubmissionStage.IN_PROGRESS));
         if (!validTransition) {
             return false;
         }

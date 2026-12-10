@@ -198,6 +198,82 @@ class ReceptionFrontendServiceTest {
     }
 
     @Test
+    void briefCarriesTheSubmittersLatestReplyWithTheFilesThatAnsweredEachItem() {
+        UUID submissionId = UUID.randomUUID();
+        UUID documentId = UUID.randomUUID();
+        var auth = new UsernamePasswordAuthenticationToken(
+                "receptionist", null, List.of(new SimpleGrantedAuthority("ROLE_RECEPTIONIST")));
+        Submission submission = mock(Submission.class);
+        when(submission.getId()).thenReturn(submissionId);
+        when(submission.getCategory()).thenReturn(SubmissionCategory.GENERAL);
+        when(submission.getStage()).thenReturn(SubmissionStage.SUBMITTED);
+        when(submission.getTitle()).thenReturn("Brief");
+        when(submission.getSubmitterEmail()).thenReturn("submitter@example.test");
+        when(submission.getUpdatedAt()).thenReturn(NOW);
+        when(submission.getCreatedAt()).thenReturn(NOW);
+
+        SubmissionDocument document = mock(SubmissionDocument.class);
+        when(document.getId()).thenReturn(documentId);
+        when(document.getName()).thenReturn("letter.pdf");
+
+        MissingItem answered = mock(MissingItem.class);
+        when(answered.getStatus()).thenReturn(MissingItemStatus.RESOLVED);
+        when(answered.getKind()).thenReturn(org.unipod.unipoderpbackend.model.submission.MissingItemKind.DOCUMENT);
+        when(answered.getLabel()).thenReturn("Recommendation letter");
+        when(answered.getResolvedBy()).thenReturn("submitter@example.test");
+        when(answered.getResolvedAt()).thenReturn(NOW);
+        when(answered.getResolutionNote()).thenReturn("Document uploaded: letter.pdf");
+
+        var reply = mock(org.unipod.unipoderpbackend.model.submission.CaseStageHistory.class);
+        when(reply.getId()).thenReturn(UUID.randomUUID());
+        when(reply.getFromStage()).thenReturn(SubmissionStage.AWAITING_INFORMATION);
+        when(reply.getToStage()).thenReturn(SubmissionStage.SUBMITTED);
+        when(reply.getChangedAt()).thenReturn(NOW);
+        when(reply.getChangedBy()).thenReturn("submitter@example.test");
+        when(reply.getNote()).thenReturn("Letter attached.");
+
+        when(submissions.findVisibleById(submissionId, "ALL", "receptionist")).thenReturn(Optional.of(submission));
+        when(documents.findAllBySubmissionIdOrderByCreatedAtAscIdAsc(submissionId)).thenReturn(List.of(document));
+        when(missingItems.findAllBySubmissionIdAndStatusOrderByRequestedAtAscIdAsc(submissionId, MissingItemStatus.OPEN))
+                .thenReturn(List.of());
+        when(missingItems.findAllBySubmissionIdOrderByRequestedAtAscIdAsc(submissionId)).thenReturn(List.of(answered));
+        when(checklist.get(submissionId, auth)).thenReturn(new ReceptionCheckResponse(submissionId, true, 0, 0, List.of()));
+        when(history.findAllBySubmissionIdOrderByChangedAtAsc(submissionId)).thenReturn(List.of(reply));
+
+        var response = service.get(submissionId, auth);
+
+        assertEquals("Letter attached.", response.latestReply().note());
+        assertEquals("submitter@example.test", response.latestReply().repliedBy());
+        assertEquals(1, response.latestReply().answers().size());
+        var answer = response.latestReply().answers().get(0);
+        assertEquals("Recommendation letter", answer.label());
+        assertEquals("letter.pdf", answer.documentName());
+        assertEquals(documentId.toString(), answer.documentId());
+    }
+
+    @Test
+    void briefHasNoLatestReplyWhenNothingWasAnswered() {
+        UUID submissionId = UUID.randomUUID();
+        var auth = new UsernamePasswordAuthenticationToken(
+                "receptionist", null, List.of(new SimpleGrantedAuthority("ROLE_RECEPTIONIST")));
+        Submission submission = mock(Submission.class);
+        when(submission.getId()).thenReturn(submissionId);
+        when(submission.getCategory()).thenReturn(SubmissionCategory.GENERAL);
+        when(submission.getStage()).thenReturn(SubmissionStage.SUBMITTED);
+        when(submission.getTitle()).thenReturn("Brief");
+        when(submission.getUpdatedAt()).thenReturn(NOW);
+        when(submission.getCreatedAt()).thenReturn(NOW);
+        when(submissions.findVisibleById(submissionId, "ALL", "receptionist")).thenReturn(Optional.of(submission));
+        when(documents.findAllBySubmissionIdOrderByCreatedAtAscIdAsc(submissionId)).thenReturn(List.of());
+        when(missingItems.findAllBySubmissionIdAndStatusOrderByRequestedAtAscIdAsc(submissionId, MissingItemStatus.OPEN))
+                .thenReturn(List.of());
+        when(checklist.get(submissionId, auth)).thenReturn(new ReceptionCheckResponse(submissionId, true, 0, 0, List.of()));
+        when(history.findAllBySubmissionIdOrderByChangedAtAsc(submissionId)).thenReturn(List.of());
+
+        assertEquals(null, service.get(submissionId, auth).latestReply());
+    }
+
+    @Test
     void homeMissingCounterMatchesTheMissingDocumentsQueue() {
         UUID awaitingInformationId = UUID.randomUUID();
         UUID submittedWithMissingItemId = UUID.randomUUID();

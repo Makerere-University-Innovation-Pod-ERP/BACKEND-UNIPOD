@@ -13,4 +13,6 @@ public interface MentorshipFollowUpRepository extends JpaRepository<MentorshipFo
     List<MentorshipFollowUp> findAllInScheduleOrder();
 
     List<MentorshipFollowUp> findByDepartmentCodeOrderByScheduledDateAscIdAsc(DepartmentCode departmentCode);
+
+    List<MentorshipFollowUp> findByMenteeUserIdOrderByScheduledDateDescIdDesc(UUID menteeUserId);
 }

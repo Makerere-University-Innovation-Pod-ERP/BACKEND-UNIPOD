@@ -39,6 +39,22 @@ public interface ApiUserRepository extends JpaRepository<ApiUser, UUID> {
             Pageable pageable
     );
 
+    /** Enabled submitters with their profile, matched on name, email, student number or organisation. */
+    @Query("""
+            select user, profile from ApiUser user
+            left join UserProfile profile on profile.userId = user.id
+            where user.role = org.unipod.unipoderpbackend.model.auth.ApiUserRole.SUBMITTER
+              and user.enabled = true
+              and (:query = ''
+                   or lower(user.email) like concat('%', :query, '%')
+                   or lower(coalesce(user.fullName, '')) like concat('%', :query, '%')
+                   or lower(coalesce(profile.fullName, '')) like concat('%', :query, '%')
+                   or lower(coalesce(profile.studentNumber, '')) like concat('%', :query, '%')
+                   or lower(coalesce(profile.organisationName, '')) like concat('%', :query, '%'))
+            order by coalesce(user.fullName, profile.fullName, user.email), user.id
+            """)
+    List<Object[]> searchSubmitters(@Param("query") String query, Pageable pageable);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update ApiUser user

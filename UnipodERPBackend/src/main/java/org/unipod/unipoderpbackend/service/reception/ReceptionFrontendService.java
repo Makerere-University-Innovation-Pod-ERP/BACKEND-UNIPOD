@@ -254,11 +254,65 @@ public class ReceptionFrontendService {
         } else if (s.getStage() == SubmissionStage.AWAITING_INFORMATION && hasText(s.getInformationRequestedNote())) {
             openReq = new ReceptionOpenRequestResponse(List.of(), nz(s.getInformationRequestedNote()), null, str(s.getInformationRequestedAt() == null ? s.getUpdatedAt() : s.getInformationRequestedAt()), nz(s.getRegisteredBy()));
         }
-        List<ReceptionHistoryEntryResponse> hist = history.findAllBySubmissionIdOrderByChangedAtAsc(s.getId()).stream().map(h -> new ReceptionHistoryEntryResponse(h.getId().toString(), str(h.getChangedAt()), nz(h.getChangedBy()), mapHistoryAction(h.getToStage()), s.getResponsibleSectorName(), nz(h.getNote()))).toList();
+        List<org.unipod.unipoderpbackend.model.submission.CaseStageHistory> historyRows = history.findAllBySubmissionIdOrderByChangedAtAsc(s.getId());
+        List<ReceptionHistoryEntryResponse> hist = historyRows.stream().map(h -> new ReceptionHistoryEntryResponse(h.getId().toString(), str(h.getChangedAt()), nz(h.getChangedBy()), mapHistoryAction(h.getToStage()), s.getResponsibleSectorName(), nz(h.getNote()))).toList();
         String suggested = s.getResponsibleSectorId() == null ? findDepartmentIdByName(s.getDepartment()) : s.getResponsibleSectorId().toString();
         ReceptionSubmitterResponse submitter = new ReceptionSubmitterResponse(submitterName(s), nz(s.getSubmitterEmail()), mapSubmitterType(s));
-        return new ReceptionBriefResponse(s.getId().toString(), nz(s.getTitle()), mapCategory(s.getCategory()), submitter, nz(s.getPurpose()), nz(s.getProblemAddressed()), suggested, docRes, s.getStage().name(), str(s.getSubmittedAt() == null ? s.getCreatedAt() : s.getSubmittedAt()), str(s.getUpdatedAt()), checklist, openReq, s.getResponsibleSectorName(), hist);
+        return new ReceptionBriefResponse(s.getId().toString(), nz(s.getTitle()), mapCategory(s.getCategory()), submitter, nz(s.getPurpose()), nz(s.getProblemAddressed()), suggested, docRes, s.getStage().name(), str(s.getSubmittedAt() == null ? s.getCreatedAt() : s.getSubmittedAt()), str(s.getUpdatedAt()), checklist, openReq, s.getResponsibleSectorName(), hist, latestReply(s, historyRows, docs));
     }
+
+    /**
+     * The submitter's most recent answer to a more-information request: the reply note from the
+     * stage history, plus each requested item that answer settled and the file that answered it.
+     */
+    private ReceptionReplyResponse latestReply(
+            Submission s,
+            List<org.unipod.unipoderpbackend.model.submission.CaseStageHistory> historyRows,
+            List<SubmissionDocument> docs
+    ) {
+        org.unipod.unipoderpbackend.model.submission.CaseStageHistory reply = null;
+        for (var row : historyRows) {
+            if (row.getFromStage() == SubmissionStage.AWAITING_INFORMATION
+                    && row.getToStage() != SubmissionStage.AWAITING_INFORMATION) {
+                reply = row;
+            }
+        }
+        if (reply == null || reply.getChangedAt() == null) {
+            return null;
+        }
+        final Instant repliedAt = reply.getChangedAt();
+        final String repliedBy = reply.getChangedBy();
+        final String filePrefix = "Document uploaded: ";
+        List<ReceptionReplyResponse.Answer> answers = missingItems
+                .findAllBySubmissionIdOrderByRequestedAtAscIdAsc(s.getId()).stream()
+                .filter(item -> item.getStatus() == MissingItemStatus.RESOLVED
+                        && item.getResolvedAt() != null
+                        && Objects.equals(item.getResolvedBy(), repliedBy)
+                        && Math.abs(item.getResolvedAt().getEpochSecond() - repliedAt.getEpochSecond()) <= 60)
+                .map(item -> {
+                    String note = item.getResolutionNote();
+                    String fileName = note != null && note.startsWith(filePrefix)
+                            ? note.substring(filePrefix.length()).trim()
+                            : null;
+                    String documentId = null;
+                    if (fileName != null) {
+                        for (SubmissionDocument d : docs) {
+                            if (fileName.equals(d.getName())) {
+                                documentId = d.getId().toString();
+                            }
+                        }
+                    }
+                    return new ReceptionReplyResponse.Answer(
+                            nz(item.getLabel()),
+                            item.getKind() == null ? "INFORMATION" : item.getKind().name(),
+                            documentId,
+                            fileName
+                    );
+                })
+                .toList();
+        return new ReceptionReplyResponse(str(repliedAt), nz(repliedBy), nz(reply.getNote()), answers);
+    }
+
 
     private String findDepartmentIdByName(String name) {
         String n = clean(name);
