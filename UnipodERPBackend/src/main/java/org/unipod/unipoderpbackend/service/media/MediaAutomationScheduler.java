@@ -19,10 +19,15 @@ public class MediaAutomationScheduler {
     }
 
     @Scheduled(fixedDelayString = "${media.automation.delay-ms:300000}")
-    public void promoteDueScheduled() {
+    public void run() {
         int promoted = automation.promoteDueScheduled();
         if (promoted > 0) {
             log.info("Media automation promoted {} scheduled request(s) to IN_PRODUCTION", promoted);
+        }
+
+        int reminded = automation.remindUpcoming();
+        if (reminded > 0) {
+            log.info("Media automation sent {} upcoming reminder(s)", reminded);
         }
     }
 }
