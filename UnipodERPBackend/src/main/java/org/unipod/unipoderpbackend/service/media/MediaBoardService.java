@@ -134,6 +134,22 @@ public class MediaBoardService {
     }
 
     @Transactional
+    public MediaBoardRequest complete(UUID id, Actor actor) {
+        access.requireManage(actor, DepartmentCode.MULTIMEDIA);
+        MediaRequest request = lock(id);
+        String before = request.getStatus();
+        request.complete(clock.instant());
+        requests.saveAndFlush(request);
+
+        audit.log(AuditEvent.changed(actor, "media_request.completed", ENTITY, id,
+                Map.of("status", before), Map.of("status", request.getStatus())));
+        if (request.getBriefId() != null) {
+            progress.advance(request.getBriefId(), SubmissionStage.COMPLETED, actor.email());
+        }
+        return view(request);
+    }
+
+    @Transactional
     public void cancel(UUID id, Actor actor) {
         access.requireManage(actor, DepartmentCode.MULTIMEDIA);
         MediaRequest request = lock(id);

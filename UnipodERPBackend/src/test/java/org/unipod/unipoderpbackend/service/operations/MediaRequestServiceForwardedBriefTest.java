@@ -47,7 +47,8 @@ class MediaRequestServiceForwardedBriefTest {
             Clock.fixed(NOW, ZoneOffset.UTC),
             mock(PriceListItemRepository.class),
             mock(PriceListService.class),
-            departments);
+            departments,
+            mock(org.unipod.unipoderpbackend.service.media.ServiceRequestProgress.class));
 
     @Test
     void forwardingAServiceBriefToMultimediaCreatesARequestedBoardItem() {
