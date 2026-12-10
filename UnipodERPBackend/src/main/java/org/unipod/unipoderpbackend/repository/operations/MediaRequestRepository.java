@@ -1,6 +1,7 @@
 package org.unipod.unipoderpbackend.repository.operations;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -59,4 +60,13 @@ public interface MediaRequestRepository extends JpaRepository<MediaRequest, UUID
     List<MediaRequest> findAllBySubmitterIdAndBriefIdOrderByUpdatedAtDesc(String submitterId, UUID briefId);
     List<MediaRequest> findAllBySubmitterIdAndBriefIdAndStatusOrderByUpdatedAtDesc(
             String submitterId, UUID briefId, String status);
+
+    @Query("""
+            select m.id from MediaRequest m
+            where m.status = 'SCHEDULED'
+              and m.scheduledAt is not null
+              and m.scheduledAt <= :now
+            order by m.scheduledAt asc, m.id asc
+            """)
+    List<UUID> findDueScheduledIds(@Param("now") Instant now);
 }
