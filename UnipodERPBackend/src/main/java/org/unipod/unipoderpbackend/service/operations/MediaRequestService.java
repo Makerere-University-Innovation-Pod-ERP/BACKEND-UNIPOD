@@ -60,17 +60,21 @@ public class MediaRequestService {
     private final PriceListItemRepository priceListItems;
     private final PriceListService priceList;
     private final DepartmentLookup departments;
+    private final ServiceRequestProgress progress;
+
     public MediaRequestService(MediaRequestRepository mediaRequests, SubmissionRepository submissions,
                                CaseFileService caseFiles, DepartmentOrderRepository orders,
                                NotificationService notifications, AuditTrail auditTrail, ObjectMapper mapper, Clock clock,
                                PriceListItemRepository priceListItems, PriceListService priceList,
-                               DepartmentLookup departments) {
+                               DepartmentLookup departments,
+                               ServiceRequestProgress progress) {
         this.mediaRequests = mediaRequests; this.submissions = submissions; this.caseFiles = caseFiles;
         this.orders = orders; this.notifications = notifications;
         this.auditTrail = auditTrail; this.mapper = mapper; this.clock = clock;
         this.priceListItems = priceListItems;
         this.priceList = priceList;
         this.departments = departments;
+        this.progress = progress;
     }
 
     @Transactional
@@ -242,7 +246,8 @@ public class MediaRequestService {
         String briefStatus = null;
         UUID boardCardSubmissionId = mr.getBriefId();
         if (mr.getBriefId() != null) {
-            var s = submissions.findByIdForUpdate(mr.getBriefId())
+            progress.advance(mr.getBriefId(), SubmissionStage.COMPLETED, actor);
+            var s = submissions.findById(mr.getBriefId())
                     .orElseThrow(() -> new OperationsNotFoundException("Submission not found."));
             briefStatus = s.getStage().name();
             boardCardSubmissionId = s.getId();

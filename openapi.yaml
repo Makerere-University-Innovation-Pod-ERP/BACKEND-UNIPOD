@@ -9319,13 +9319,12 @@ paths:
       - DEPARTMENT_COORDINATOR
       - MULTIMEDIA_OFFICER
       summary: Move a media request forward
-      description: 'Moves the card one step: REQUESTED to SCHEDULED to IN_PRODUCTION to DELIVERED. A skip, a repeat, a move
+      description: 'Moves the card one step: REQUESTED to SCHEDULED to IN_PRODUCTION. A skip, a repeat, a move
 
         back, a move out of DELIVERED or a move of a cancelled request is `409`. `COMPLETED` and `CANCELLED` are
 
-        not accepted values (`400`). Delivering stamps the delivery time and tells the submitter. A coordinator
-
-        must belong to the Multimedia department.
+        not accepted values (`400`). `DELIVERED` is not accepted here; use the deliver endpoint so delivery
+        links/files/note are recorded. A coordinator must belong to the Multimedia department.
 
         '
       parameters:
@@ -9361,6 +9360,88 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /operations/media/requests/{id}/deliver:
+    post:
+      tags:
+      - Media
+      operationId: deliverMediaBoardRequest
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: Deliver a media board request
+      description: 'Delivers an IN_PRODUCTION media request with structured delivery links, file references, and/or a
+        submitter note. Stores the delivery payload, stamps delivery time/actor, syncs linked submission progress, and
+        notifies the submitter when their identity is an email address. At least one link, file, or non-blank note is
+        required. A coordinator must belong to the Multimedia department.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The media request id
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MediaDeliverRequest'
+      responses:
+        '200':
+          description: The delivered board card
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaBoardRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /operations/media/requests/{id}/complete:
+    post:
+      tags:
+      - Media
+      operationId: completeMediaBoardRequest
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: Complete a delivered media board request
+      description: 'Marks a DELIVERED media request as COMPLETED. The request must already be delivered. Linked submission
+        progress is kept in sync. A coordinator must belong to the Multimedia department.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The media request id
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The completed board card
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaBoardRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /operations/media/requests/{id}/details:
     patch:
       tags:
@@ -20967,21 +21048,47 @@ components:
           enum:
           - AWAITING_PROOF
           - FREE
+    MediaDeliveryLink:
+      type: object
+      additionalProperties: false
+      required:
+      - url
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          description: Display name for the delivered file or link.
+        url:
+          type: string
+          maxLength: 2048
+          description: Public or shared delivery URL (http/https).
+        type:
+          type: string
+          maxLength: 100
+          description: Optional media/type hint (for example video, image, document).
+        size:
+          type: integer
+          minimum: 0
+          description: Optional file size in bytes.
     MediaDeliverRequest:
       type: object
       additionalProperties: false
+      description: At least one delivery link, one file reference, or a non-blank note is required.
       properties:
         delivery_links:
           type: array
+          maxItems: 50
           items:
-            type: string
+            $ref: '#/components/schemas/MediaDeliveryLink'
         file_ids:
           type: array
+          maxItems: 50
           items:
             type: string
             format: uuid
         note_to_submitter:
           type: string
+          maxLength: 2000
     BulkAttendancePassRequest:
       type: object
       additionalProperties: false

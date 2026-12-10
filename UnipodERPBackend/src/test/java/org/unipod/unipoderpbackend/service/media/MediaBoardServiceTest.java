@@ -14,6 +14,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.unipod.unipoderpbackend.dto.media.MediaBoardRequest;
 import org.unipod.unipoderpbackend.dto.operations.MediaDeliverRequest;
 import org.unipod.unipoderpbackend.exception.media.MediaConflictException;
 import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
@@ -153,6 +154,25 @@ class MediaBoardServiceTest {
         verify(progress, org.mockito.Mockito.times(2))
                 .advance(briefId, SubmissionStage.IN_PROGRESS, actor.email());
         verify(progress).advance(briefId, SubmissionStage.COMPLETED, actor.email());
+    }
+
+    @Test
+    void completesADeliveredRequestAndSyncsSubmission() {
+        UUID briefId = UUID.randomUUID();
+        MediaRequest request = new MediaRequest(
+                REQUEST_ID, "MRQ-2026-000003", briefId, null, "owner@example.test", "Photography", NOW);
+        moveToInProduction(request);
+        request.deliver("{\"delivery_links\":[],\"file_ids\":[],\"note_to_submitter\":\"Done\"}", "media@example.org", NOW);
+        when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
+        when(paymentStatus.status(request)).thenReturn("FREE");
+
+        MediaBoardRequest view = service.complete(REQUEST_ID, actor);
+
+        assertEquals("COMPLETED", request.getStatus());
+        assertEquals("DELIVERED", view.status().name()); // board shows completed as DELIVERED column
+        verify(progress).advance(briefId, SubmissionStage.COMPLETED, actor.email());
+        verify(requests).saveAndFlush(request);
+        verify(audit).log(any());
     }
 
     private static MediaRequest request() {
