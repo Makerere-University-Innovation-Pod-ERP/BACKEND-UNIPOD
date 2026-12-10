@@ -69,4 +69,15 @@ public interface MediaRequestRepository extends JpaRepository<MediaRequest, UUID
             order by m.scheduledAt asc, m.id asc
             """)
     List<UUID> findDueScheduledIds(@Param("now") Instant now);
+
+    @Query("""
+            select m.id from MediaRequest m
+            where m.status = 'SCHEDULED'
+              and m.scheduledAt is not null
+              and m.reminderSentAt is null
+              and m.scheduledAt > :now
+              and m.scheduledAt <= :until
+            order by m.scheduledAt asc, m.id asc
+            """)
+    List<UUID> findReminderDueIds(@Param("now") Instant now, @Param("until") Instant until);
 }

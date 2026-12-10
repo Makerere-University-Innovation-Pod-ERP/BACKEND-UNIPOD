@@ -2,7 +2,7 @@ package org.unipod.unipoderpbackend.service.media;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -22,6 +22,7 @@ import org.unipod.unipoderpbackend.model.operations.MediaRequest;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
 import org.unipod.unipoderpbackend.repository.operations.MediaRequestRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditService;
+import org.unipod.unipoderpbackend.service.notification.NotificationService;
 
 class MediaAutomationServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-10T12:00:00Z");
@@ -31,8 +32,9 @@ class MediaAutomationServiceTest {
     private final MediaRequestRepository requests = mock(MediaRequestRepository.class);
     private final AuditService audit = mock(AuditService.class);
     private final ServiceRequestProgress progress = mock(ServiceRequestProgress.class);
+    private final NotificationService notifications = mock(NotificationService.class);
     private final MediaAutomationService service = new MediaAutomationService(
-            requests, audit, progress, Clock.fixed(NOW, ZoneOffset.UTC));
+            requests, audit, progress, notifications, Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void promotesDueScheduledRequestToInProduction() {
@@ -75,12 +77,26 @@ class MediaAutomationServiceTest {
         verify(requests, never()).saveAndFlush(any());
     }
 
+    @Test
+    void sendsUpcomingReminderOnceAndPersistsMarker() {
+        MediaRequest request = scheduledRequest();
+        request.assign(null, "grace@example.test", NOW.plusSeconds(600), "Shoot", NOW.minusSeconds(100));
+        when(requests.findReminderDueIds(eq(NOW), any())).thenReturn(List.of(REQUEST_ID));
+        when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
+
+        int reminded = service.remindUpcoming();
+
+        assertEquals(1, reminded);
+        assertNotNull(request.getReminderSentAt());
+        verify(notifications).publish(any());
+        verify(requests).saveAndFlush(request);
+    }
+
     private static MediaRequest scheduledRequest() {
         MediaRequest request = new MediaRequest(
                 REQUEST_ID, "MRQ-2026-000010", BRIEF_ID, null, "owner@example.test", "Photography", NOW.minusSeconds(3600));
         request.moveTo(MediaBoardStatus.SCHEDULED, "coord@test.local", NOW.minusSeconds(1800));
         request.assign(null, "Grace", NOW.minusSeconds(60), "Shoot", NOW.minusSeconds(1800));
-        // assign() requires editable (SCHEDULED is editable) and sets scheduledAt
         return request;
     }
 }

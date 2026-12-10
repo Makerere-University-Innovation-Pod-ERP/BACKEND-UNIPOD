@@ -43,6 +43,9 @@ public class MediaRequest {
     private String assignee;
     @Column(name = "scheduled_at")
     private Instant scheduledAt;
+
+    @Column(name = "reminder_sent_at")
+    private Instant reminderSentAt;
     @Column(length = 2000)
     private String description;
     @Column(name = "price_list_item_id")
@@ -171,6 +174,12 @@ public class MediaRequest {
     public UUID getStudioId() { return studioId; }
     public String getAssignee() { return assignee; }
     public Instant getScheduledAt() { return scheduledAt; }
+    public Instant getReminderSentAt() { return reminderSentAt; }
+
+    public void markReminderSent(Instant now) {
+        this.reminderSentAt = now;
+        this.updatedAt = now;
+    }
     public String getDescription() { return description; }
     public UUID getPriceListItemId() { return priceListItemId; }
     public Long getQuotedPriceUgx() { return quotedPriceUgx; }
