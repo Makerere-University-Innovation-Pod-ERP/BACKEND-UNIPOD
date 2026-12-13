@@ -105,8 +105,10 @@ class MediaBoardEditApiIntegrationTest {
                 "SELECT delivered_at, delivered_by, delivery_payload FROM media_requests WHERE id = ?", id);
         assertNotNull(row.get("delivered_at"));
         assertEquals(email, row.get("delivered_by"));
-        String payload = (String) row.get("delivery_payload");
-        assertNotNull(payload);
+        // delivery_payload is jsonb, so the driver hands back a PGobject rather than a String.
+        Object stored = row.get("delivery_payload");
+        assertNotNull(stored);
+        String payload = stored.toString();
         JsonNode delivery = ZodShape.parse(payload);
         assertEquals("https://example.com/audio.mp3", delivery.get("delivery_links").get(0).get("url").asString());
         assertEquals("Episode is ready", delivery.get("note_to_submitter").asString());
