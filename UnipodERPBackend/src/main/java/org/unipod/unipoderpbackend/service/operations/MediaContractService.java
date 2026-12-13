@@ -78,9 +78,9 @@ public class MediaContractService {
 
     @Transactional
     public Map<String, Object> create(MediaContractRequest request, String actor) {
-        if (request.signed_contract_doc_id() != null
-                && !contractDocuments.existsById(request.signed_contract_doc_id())) {
-            throw new OperationsNotFoundException("Signed contract document not found.");
+        if (request.signed_contract_doc_id() != null) {
+            throw new InvalidOperationsRequestException(
+                    "A signed contract document can only be attached by signing a draft contract.");
         }
         Instant now = clock.instant();
         long seq = contracts.nextCodeSeq();
@@ -91,7 +91,7 @@ public class MediaContractService {
         MediaContract c = new MediaContract(UUID.randomUUID(), code, request.client().trim(), request.event_name().trim(),
                 request.event_date(), clean(request.venue()), request.agreed_price(),
                 request.currency(), milestones,
-                request.signed_contract_doc_id(), staff, actor, now);
+                null, staff, actor, now);
         contracts.saveAndFlush(c);
         if (Boolean.TRUE.equals(request.generate_invoices())) {
             if (!"UGX".equalsIgnoreCase(c.getCurrency())) {
@@ -111,9 +111,13 @@ public class MediaContractService {
     @Transactional
     public Map<String, Object> update(UUID id, UpdateMediaContractRequest request, String actor) {
         MediaContract contract = require(id);
-        if (request.signed_contract_doc_id() != null
-                && !contractDocuments.existsById(request.signed_contract_doc_id())) {
-            throw new OperationsNotFoundException("Signed contract document not found.");
+        if (request.signed_contract_doc_id() != null) {
+            MediaContractDocument document = contractDocuments.findById(request.signed_contract_doc_id())
+                    .orElseThrow(() -> new OperationsNotFoundException("Signed contract document not found."));
+            if (!document.getContractId().equals(contract.getId())) {
+                throw new InvalidOperationsRequestException(
+                        "The signed contract document does not belong to this contract.");
+            }
         }
         String previousClient = contract.getClient();
         String previousEvent = contract.getEventName();

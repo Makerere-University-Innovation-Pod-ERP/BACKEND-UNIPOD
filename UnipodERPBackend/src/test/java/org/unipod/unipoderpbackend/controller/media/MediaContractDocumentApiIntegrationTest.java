@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -181,6 +182,50 @@ class MediaContractDocumentApiIntegrationTest {
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.detail").value(
                         "The signed contract document does not belong to this contract."));
+    }
+
+    @Test
+    void aContractCannotBeCreatedWithAnotherContractsDocument() throws Exception {
+        UUID documentId = uploadSignedDocument();
+
+        mockMvc.perform(post("/media/contracts").with(as("ADMINISTRATOR"))
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"client":"Client","event_name":"Media event","event_date":"2027-01-15",
+                                 "agreed_price":1000,"currency":"UGX","generate_invoices":false,
+                                 "signed_contract_doc_id":"%s"}
+                                """.formatted(documentId)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value(
+                        "A signed contract document can only be attached by signing a draft contract."));
+    }
+
+    @Test
+    void aContractCannotBeUpdatedWithAnotherContractsDocument() throws Exception {
+        UUID documentId = uploadSignedDocument();
+        UUID contractId = createContract();
+
+        mockMvc.perform(put("/media/contracts/{id}", contractId).with(as("ADMINISTRATOR"))
+                        .contentType(MediaType.APPLICATION_JSON).content("""
+                                {"client":"Client","event_name":"Media event","event_date":"2027-01-15",
+                                 "agreed_price":1000,"currency":"UGX",
+                                 "signed_contract_doc_id":"%s"}
+                                """.formatted(documentId)))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.detail").value(
+                        "The signed contract document does not belong to this contract."));
+
+        mockMvc.perform(get("/media/contracts/{id}", contractId).with(as("ADMINISTRATOR")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.signedContractDocId").doesNotExist());
+    }
+
+    private UUID uploadSignedDocument() throws Exception {
+        UUID contractId = createContract();
+        String response = mockMvc.perform(multipart("/media/contracts/{id}/document", contractId)
+                        .file(pdf("signed.pdf", SIGNED_PDF)).with(as("ADMINISTRATOR")))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        return UUID.fromString(mapper.readTree(response).get("id").asString());
     }
 
     private UUID createContract() throws Exception {

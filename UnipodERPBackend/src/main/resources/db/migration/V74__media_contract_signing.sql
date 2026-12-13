@@ -1,4 +1,4 @@
--- V73__media_contract_signing.sql
+-- V74__media_contract_signing.sql
 CREATE TABLE media_contract_documents (
     id UUID NOT NULL,
     contract_id UUID NOT NULL,
@@ -19,9 +19,18 @@ CREATE TABLE media_contract_documents (
 
 CREATE INDEX ix_media_contract_documents_contract_id ON media_contract_documents (contract_id);
 
+-- Legacy ids pointed at the old documents table and have no row in the new table.
+UPDATE media_contracts
+SET signed_contract_doc_id = NULL
+WHERE signed_contract_doc_id IS NOT NULL;
+
 ALTER TABLE media_contracts
     DROP CONSTRAINT fk_media_contracts_signed_document,
     ADD CONSTRAINT fk_media_contracts_signed_document
         FOREIGN KEY (signed_contract_doc_id) REFERENCES media_contract_documents (id),
     ADD COLUMN signed_by VARCHAR(254),
     ADD COLUMN signed_at TIMESTAMPTZ;
+
+UPDATE media_contracts
+SET signed_by = NULL, signed_at = NULL
+WHERE signed_contract_doc_id IS NULL;
