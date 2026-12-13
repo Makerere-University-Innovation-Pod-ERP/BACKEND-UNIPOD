@@ -209,7 +209,7 @@ class MediaBoardEditApiIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"COMPLETED", "CANCELLED", "DONE"})
+    @CsvSource({"DONE", "ARCHIVED"})
     void aStatusTheBoardDoesNotKnowIsAMalformedBody(String value) throws Exception {
         UUID id = MediaBoardTestData.request(jdbcTemplate, "Open", "REQUESTED", NOW);
 
@@ -217,6 +217,23 @@ class MediaBoardEditApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"" + value + "\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_BODY"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "COMPLETED, Use the complete action to close a delivered request.",
+            "CANCELLED, Use the cancel action to cancel a request."
+    })
+    void closedStatusesPointToTheirOwnActions(String target, String detail) throws Exception {
+        UUID id = MediaBoardTestData.request(jdbcTemplate, "Open", "REQUESTED", NOW);
+
+        mockMvc.perform(moveTo(id, target, admin()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(detail));
+
+        assertEquals("REQUESTED", jdbcTemplate.queryForObject(
+                "SELECT status FROM media_requests WHERE id = ?", String.class, id));
+        assertEquals(0, AuditTestSupport.lines(entityManager, jdbcTemplate, id).size());
     }
 
     @Test

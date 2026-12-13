@@ -9365,11 +9365,9 @@ paths:
       - FINANCE_OFFICER
       - OBSERVER
       summary: Media board data
-      description: 'The media screen''s four counts and the cards they count. The counts are computed from the same list, so a
-
-        column''s count always equals its cards. A request closed after delivery (stored `COMPLETED`) is counted and
-
-        listed as `DELIVERED`; a cancelled request is left out.
+      description: 'The media screen''s four column counts and every media request. The counts are computed from the
+        same list, so a column''s count always equals its cards. The list also carries requests stored as `COMPLETED`
+        or `CANCELLED` so they stay visible read-only, but they have no active column and are not counted.
 
         '
       responses:
@@ -9401,7 +9399,9 @@ paths:
       - FINANCE_OFFICER
       - OBSERVER
       summary: Media board cards
-      description: 'Every open media request, newest activity first, in the shape of the frontend''s `mediaRequestSchema`.
+      description: 'Every media request, newest activity first, in the shape of the frontend''s `mediaRequestSchema`.
+
+        Completed and cancelled requests are included and stay visible read-only.
 
         `studio` is the studio facility''s name or `null`. `assignee` is an empty string when nobody is assigned.
 
@@ -9472,10 +9472,13 @@ paths:
       summary: Move a media request forward
       description: 'Moves the card one step: REQUESTED to SCHEDULED to IN_PRODUCTION. A skip, a repeat, a move
 
-        back, a move out of DELIVERED or a move of a cancelled request is `409`. `COMPLETED` and `CANCELLED` are
+        back, a move out of DELIVERED or a move of a completed or cancelled request is `409`. `DELIVERED` is not
 
-        not accepted values (`400`). `DELIVERED` is not accepted here; use the deliver endpoint so delivery
-        links/files/note are recorded. A coordinator must belong to the Multimedia department.
+        accepted here; use the deliver endpoint so delivery links/files/note are recorded. `COMPLETED` and
+
+        `CANCELLED` are not accepted here either (`409`); use the complete or cancel actions instead. A
+
+        coordinator must belong to the Multimedia department.
 
         '
       parameters:
@@ -9522,9 +9525,10 @@ paths:
       - MULTIMEDIA_OFFICER
       summary: Deliver a media board request
       description: 'Delivers an IN_PRODUCTION media request with structured delivery links, file references, and/or a
-        submitter note. Stores the delivery payload, stamps delivery time/actor, syncs linked submission progress, and
-        notifies the submitter when their identity is an email address. At least one link, file, or non-blank note is
-        required. A coordinator must belong to the Multimedia department.'
+        submitter note. Stores the delivery payload, stamps delivery time/actor, moves a linked submission to in
+        progress (delivery never completes it), and notifies the submitter when their identity is an email address. At
+        least one link, file, or non-blank note is required. A delivered, completed or cancelled request is `409`.
+        A coordinator must belong to the Multimedia department.'
       parameters:
       - name: id
         in: path
@@ -9568,8 +9572,9 @@ paths:
       - DEPARTMENT_COORDINATOR
       - MULTIMEDIA_OFFICER
       summary: Complete a delivered media board request
-      description: 'Marks a DELIVERED media request as COMPLETED. The request must already be delivered. Linked submission
-        progress is kept in sync. A coordinator must belong to the Multimedia department.'
+      description: 'Marks a DELIVERED media request as COMPLETED. The request must already be delivered. This is the one
+        point where a linked submission is completed, and only when no request on its brief is still open; otherwise
+        the submission stays in progress. A coordinator must belong to the Multimedia department.'
       parameters:
       - name: id
         in: path
@@ -9655,11 +9660,11 @@ paths:
       - DEPARTMENT_COORDINATOR
       - MULTIMEDIA_OFFICER
       summary: Cancel a media request
-      description: 'A request is never physically removed: its status becomes CANCELLED and it leaves the board. A
-        delivered or completed request cannot be cancelled (409). A quoted request cannot be cancelled while its
-        invoice exists (409); settle or credit the invoice first. Cancelling an already cancelled request is a no-op.
-        Recorded in the audit log as `media_request.cancelled`. A department coordinator must belong to the Multimedia
-        department.
+      description: 'A request is never physically removed: its status becomes CANCELLED and it stays on the board
+        read-only. A delivered or completed request cannot be cancelled (409). A quoted request cannot be cancelled
+        while its invoice exists (409); settle or credit the invoice first. Cancelling an already cancelled request is
+        a no-op. Recorded in the audit log as `media_request.cancelled`. A department coordinator must belong to the
+        Multimedia department.
         '
       parameters:
       - name: id
@@ -11556,11 +11561,13 @@ paths:
       - SECTOR_OFFICER
       - MULTIMEDIA_OFFICER
       summary: Deliver a media request
-      description: 'Records `delivery_links`, `file_ids` and a note, stamps the request `DELIVERED`, and notifies
+      description: 'Records `delivery_links`, `file_ids` and a note, stamps the request `DELIVERED`, moves a linked
 
-        the submitter when their identity is an email address. The response also includes the linked
+        submission to in progress (delivery never completes it), and notifies the submitter when their identity is
 
-        submission''s `briefStatus` and an updated `boardCard` with the card status.
+        an email address. A delivered, completed or cancelled request is `409`. The response also includes the
+
+        linked submission''s `briefStatus` and an updated `boardCard` with the card status.
 
         '
       parameters:
@@ -19321,11 +19328,17 @@ components:
       - REJECTED
     MediaBoardStatus:
       type: string
+      description: >-
+        The status stored on a media request. Cards report all six values; the board's
+        status endpoint only moves a request through the four open stages and rejects
+        DELIVERED, COMPLETED and CANCELLED with the action to use instead.
       enum:
       - REQUESTED
       - SCHEDULED
       - IN_PRODUCTION
       - DELIVERED
+      - COMPLETED
+      - CANCELLED
     MediaBoardRequest:
       type: object
       required:
@@ -19394,9 +19407,10 @@ components:
         deliveredCount:
           type: integer
           format: int64
-          description: Includes requests closed after delivery
+          description: Requests still in the Delivered column; completed and cancelled requests appear in the list but have no active column
         requests:
           type: array
+          description: Every media request, including completed and cancelled requests which are read-only
           items:
             $ref: '#/components/schemas/MediaBoardRequest'
     UpdateMediaStatusRequest:

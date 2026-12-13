@@ -28,7 +28,7 @@ class MediaBoardReadApiIntegrationTest {
     // The frontend's mediaRequestSchema (services/media.js).
     static final ZodShape REQUEST_SHAPE = ZodShape.object()
             .string("id").string("title").nullableString("studio").string("assignee")
-            .enumOf("status", "REQUESTED", "SCHEDULED", "IN_PRODUCTION", "DELIVERED")
+            .enumOf("status", "REQUESTED", "SCHEDULED", "IN_PRODUCTION", "DELIVERED", "COMPLETED", "CANCELLED")
             .optionalString("date").optionalString("description")
             .optionalNullableObjectOf("payment", ZodShape.object()
                     .enumOf("status", "NOT_REQUESTED", "AWAITING_PROOF", "PROOF_SUBMITTED", "CONFIRMED", "REJECTED"));
@@ -81,14 +81,14 @@ class MediaBoardReadApiIntegrationTest {
     }
 
     @Test
-    void showsAClosedRequestAsDeliveredAndLeavesACancelledOneOut() throws Exception {
-        UUID closed = MediaBoardTestData.request(jdbcTemplate, "Closed", "COMPLETED", NOW);
+    void showsCompletedAndCancelledRequestsReadOnly() throws Exception {
+        UUID completed = MediaBoardTestData.request(jdbcTemplate, "Completed", "COMPLETED", NOW);
         UUID cancelled = MediaBoardTestData.request(jdbcTemplate, "Cancelled", "CANCELLED", NOW);
 
         JsonNode list = list();
 
-        assertEquals("DELIVERED", list.get(indexOf(list, closed)).get("status").asString());
-        assertEquals(-1, indexOf(list, cancelled));
+        assertEquals("COMPLETED", list.get(indexOf(list, completed)).get("status").asString());
+        assertEquals("CANCELLED", list.get(indexOf(list, cancelled)).get("status").asString());
     }
 
     @Test
@@ -102,15 +102,15 @@ class MediaBoardReadApiIntegrationTest {
     }
 
     @Test
-    void overviewCountsAgreeWithTheListAndCountAClosedRequestAsDelivered() throws Exception {
+    void overviewCountsAgreeWithTheListAndKeepClosedRequestsOutOfTheFourColumns() throws Exception {
         JsonNode before = overview();
         MediaBoardTestData.request(jdbcTemplate, "R1", "REQUESTED", NOW);
         MediaBoardTestData.request(jdbcTemplate, "R2", "REQUESTED", NOW);
         MediaBoardTestData.request(jdbcTemplate, "S1", "SCHEDULED", NOW);
         MediaBoardTestData.request(jdbcTemplate, "P1", "IN_PRODUCTION", NOW);
         MediaBoardTestData.request(jdbcTemplate, "D1", "DELIVERED", NOW);
-        MediaBoardTestData.request(jdbcTemplate, "D2", "COMPLETED", NOW);
-        MediaBoardTestData.request(jdbcTemplate, "X1", "CANCELLED", NOW);
+        UUID completed = MediaBoardTestData.request(jdbcTemplate, "D2", "COMPLETED", NOW);
+        UUID cancelled = MediaBoardTestData.request(jdbcTemplate, "X1", "CANCELLED", NOW);
 
         JsonNode after = overview();
 
@@ -118,7 +118,7 @@ class MediaBoardReadApiIntegrationTest {
         assertEquals(before.get("requestedCount").asLong() + 2, after.get("requestedCount").asLong());
         assertEquals(before.get("scheduledCount").asLong() + 1, after.get("scheduledCount").asLong());
         assertEquals(before.get("inProductionCount").asLong() + 1, after.get("inProductionCount").asLong());
-        assertEquals(before.get("deliveredCount").asLong() + 2, after.get("deliveredCount").asLong());
+        assertEquals(before.get("deliveredCount").asLong() + 1, after.get("deliveredCount").asLong());
         for (String column : new String[] {"REQUESTED", "SCHEDULED", "IN_PRODUCTION", "DELIVERED"}) {
             long inList = 0;
             for (JsonNode card : after.get("requests")) {
@@ -134,6 +134,9 @@ class MediaBoardReadApiIntegrationTest {
             };
             assertEquals(inList, after.get(key).asLong(), key + " must equal the cards in that column");
         }
+        // Closed requests stay visible in the list even though they have no active column.
+        assertEquals("COMPLETED", after.get("requests").get(indexOf(after.get("requests"), completed)).get("status").asString());
+        assertEquals("CANCELLED", after.get("requests").get(indexOf(after.get("requests"), cancelled)).get("status").asString());
         assertEquals(list().size(), after.get("requests").size());
     }
 

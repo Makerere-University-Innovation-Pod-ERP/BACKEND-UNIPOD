@@ -262,7 +262,8 @@ public class MediaRequestService {
         String briefStatus = null;
         UUID boardCardSubmissionId = mr.getBriefId();
         if (mr.getBriefId() != null) {
-            progress.advance(mr.getBriefId(), SubmissionStage.COMPLETED, actor);
+            // Delivering only moves the brief into progress; COMPLETED belongs to the complete action.
+            progress.advance(mr.getBriefId(), SubmissionStage.IN_PROGRESS, actor);
             var s = submissions.findById(mr.getBriefId())
                     .orElseThrow(() -> new OperationsNotFoundException("Submission not found."));
             briefStatus = s.getStage().name();
@@ -363,7 +364,8 @@ public class MediaRequestService {
         }
         mr.complete(now);
         mediaRequests.saveAndFlush(mr);
-        // The media board completes a service request itself when it is delivered.
+        // Completing is the single submission-completing moment: close the brief only when this was
+        // the last media request still open.
         if (submission != null
                 && submission.getStage() != SubmissionStage.COMPLETED
                 && !mediaRequests.existsByBriefIdAndIdNotAndStatusNotIn(

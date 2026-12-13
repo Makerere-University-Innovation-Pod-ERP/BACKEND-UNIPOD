@@ -61,11 +61,25 @@ class MediaRequestBoardTest {
     }
 
     @Test
-    void theBoardShowsAClosedRequestAsDeliveredAndHidesACancelledOne() {
-        assertEquals(MediaBoardStatus.DELIVERED, MediaBoardStatus.shown("COMPLETED").orElseThrow());
-        assertEquals(MediaBoardStatus.DELIVERED, MediaBoardStatus.shown("DELIVERED").orElseThrow());
+    void showsEveryStoredStatusAsItselfAndHidesAnUnknownOne() {
+        assertEquals(MediaBoardStatus.REQUESTED, MediaBoardStatus.shown("REQUESTED").orElseThrow());
+        assertEquals(MediaBoardStatus.SCHEDULED, MediaBoardStatus.shown("SCHEDULED").orElseThrow());
         assertEquals(MediaBoardStatus.IN_PRODUCTION, MediaBoardStatus.shown("IN_PRODUCTION").orElseThrow());
-        assertEquals(true, MediaBoardStatus.shown("CANCELLED").isEmpty());
+        assertEquals(MediaBoardStatus.DELIVERED, MediaBoardStatus.shown("DELIVERED").orElseThrow());
+        assertEquals(MediaBoardStatus.COMPLETED, MediaBoardStatus.shown("COMPLETED").orElseThrow());
+        assertEquals(MediaBoardStatus.CANCELLED, MediaBoardStatus.shown("CANCELLED").orElseThrow());
+        assertEquals(true, MediaBoardStatus.shown("DONE").isEmpty());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DELIVERED", "COMPLETED", "CANCELLED"})
+    void refusesToDeliverAClosedRequest(String stored) {
+        MediaRequest request = requestIn(stored);
+
+        assertThrows(MediaConflictException.class,
+                () -> request.deliver("{\"note_to_submitter\":\"Done\"}", "coord@test.local", T1));
+        assertEquals(stored, request.getStatus());
+        assertNull(request.getDeliveredAt());
     }
 
     @Test
