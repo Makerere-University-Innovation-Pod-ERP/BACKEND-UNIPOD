@@ -25,11 +25,11 @@ public interface MediaRequestRepository extends JpaRepository<MediaRequest, UUID
         String getStudio();
     }
 
-    // Matches ix_media_requests_updated. The board has no column for cancelled requests (D-039).
+    // Matches ix_media_requests_updated. The board shows every status so closed requests stay
+    // visible read-only; cancelled requests used to be hidden (D-039).
     @Query("""
             select m as request, f.name as studio
             from MediaRequest m left join Facility f on f.id = m.studioId
-            where m.status <> 'CANCELLED'
             order by m.updatedAt desc, m.id asc
             """)
     List<BoardRow> findBoard();

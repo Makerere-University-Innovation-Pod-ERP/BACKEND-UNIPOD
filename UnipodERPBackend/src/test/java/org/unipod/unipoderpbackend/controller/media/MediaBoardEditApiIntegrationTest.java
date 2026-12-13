@@ -105,8 +105,10 @@ class MediaBoardEditApiIntegrationTest {
                 "SELECT delivered_at, delivered_by, delivery_payload FROM media_requests WHERE id = ?", id);
         assertNotNull(row.get("delivered_at"));
         assertEquals(email, row.get("delivered_by"));
-        String payload = (String) row.get("delivery_payload");
-        assertNotNull(payload);
+        // delivery_payload is jsonb, so the driver hands back a PGobject rather than a String.
+        Object stored = row.get("delivery_payload");
+        assertNotNull(stored);
+        String payload = stored.toString();
         JsonNode delivery = ZodShape.parse(payload);
         assertEquals("https://example.com/audio.mp3", delivery.get("delivery_links").get(0).get("url").asString());
         assertEquals("Episode is ready", delivery.get("note_to_submitter").asString());
@@ -209,7 +211,7 @@ class MediaBoardEditApiIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"COMPLETED", "CANCELLED", "DONE"})
+    @CsvSource({"DONE", "ARCHIVED"})
     void aStatusTheBoardDoesNotKnowIsAMalformedBody(String value) throws Exception {
         UUID id = MediaBoardTestData.request(jdbcTemplate, "Open", "REQUESTED", NOW);
 
@@ -217,6 +219,23 @@ class MediaBoardEditApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"" + value + "\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_BODY"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "COMPLETED, Use the complete action to close a delivered request.",
+            "CANCELLED, Use the cancel action to cancel a request."
+    })
+    void closedStatusesPointToTheirOwnActions(String target, String detail) throws Exception {
+        UUID id = MediaBoardTestData.request(jdbcTemplate, "Open", "REQUESTED", NOW);
+
+        mockMvc.perform(moveTo(id, target, admin()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(detail));
+
+        assertEquals("REQUESTED", jdbcTemplate.queryForObject(
+                "SELECT status FROM media_requests WHERE id = ?", String.class, id));
+        assertEquals(0, AuditTestSupport.lines(entityManager, jdbcTemplate, id).size());
     }
 
     @Test
