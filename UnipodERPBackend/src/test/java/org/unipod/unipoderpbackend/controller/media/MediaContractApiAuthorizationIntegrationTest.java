@@ -2,20 +2,25 @@ package org.unipod.unipoderpbackend.controller.media;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,6 +78,35 @@ class MediaContractApiAuthorizationIntegrationTest {
     }
 
     @Test
+    void signedDocumentUploadAndDownloadEnforceTheirDocumentedRoleSets() throws Exception {
+        for (String role : CONTRACT_STATUS_ROLES) {
+            UUID contractId = createContract();
+            mockMvc.perform(multipart("/media/contracts/{id}/document", contractId)
+                            .file(signedContractDocument()).with(as(role)))
+                    .andExpect(status().isCreated());
+        }
+        for (String role : new String[] {"FINANCE_OFFICER", "RECEPTIONIST", "OBSERVER", "SUBMITTER"}) {
+            UUID contractId = createContract();
+            mockMvc.perform(multipart("/media/contracts/{id}/document", contractId)
+                            .file(signedContractDocument()).with(as(role)))
+                    .andExpect(status().isForbidden());
+        }
+
+        UUID signedContractId = signedContract();
+        for (String role : CONTRACT_READ_CREATE_ROLES) {
+            MvcResult download = mockMvc.perform(get("/media/contracts/{id}/document/file", signedContractId)
+                            .with(as(role)))
+                    .andExpect(request().asyncStarted())
+                    .andReturn();
+            mockMvc.perform(asyncDispatch(download)).andExpect(status().isOk());
+        }
+        for (String role : new String[] {"RECEPTIONIST", "OBSERVER", "SUBMITTER"}) {
+            mockMvc.perform(get("/media/contracts/{id}/document/file", signedContractId).with(as(role)))
+                    .andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
     void aDraftContractCanBeReadUpdatedAndDeletedButFinanceMayOnlyReadIt() throws Exception {
         UUID id = createContract();
 
@@ -106,6 +140,19 @@ class MediaContractApiAuthorizationIntegrationTest {
                 .andExpect(status().isNoContent());
         mockMvc.perform(get("/media/contracts/{id}", id).with(as("ADMINISTRATOR")))
                 .andExpect(status().isNotFound());
+    }
+
+    private UUID signedContract() throws Exception {
+        UUID contractId = createContract();
+        mockMvc.perform(multipart("/media/contracts/{id}/document", contractId)
+                        .file(signedContractDocument()).with(as("ADMINISTRATOR")))
+                .andExpect(status().isCreated());
+        return contractId;
+    }
+
+    private static MockMultipartFile signedContractDocument() {
+        return new MockMultipartFile("file", "signed.pdf", MediaType.APPLICATION_PDF_VALUE,
+                "%PDF-1.4 signed contract".getBytes(StandardCharsets.UTF_8));
     }
 
     private UUID createContract() throws Exception {

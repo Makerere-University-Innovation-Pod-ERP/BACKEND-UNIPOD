@@ -1,14 +1,26 @@
 package org.unipod.unipoderpbackend.controller.operations;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
+import org.unipod.unipoderpbackend.dto.operations.MediaContractDocumentResponse;
 import org.unipod.unipoderpbackend.dto.operations.MediaContractRequest;
 import org.unipod.unipoderpbackend.dto.operations.MediaContractStatusRequest;
 import org.unipod.unipoderpbackend.dto.operations.UpdateMediaContractRequest;
@@ -16,6 +28,7 @@ import org.unipod.unipoderpbackend.service.operations.MediaContractService;
 
 @RestController
 @RequestMapping("/media/contracts")
+@Validated
 public class MediaContractController {
     private final MediaContractService contracts;
     public MediaContractController(MediaContractService contracts) { this.contracts = contracts; }
@@ -63,5 +76,52 @@ public class MediaContractController {
             Authentication auth) {
         return contracts.transition(id, request, auth.getName());
     }
-}
 
+    @PostMapping(path = "/{id}/document", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','MULTIMEDIA_OFFICER')")
+    public MediaContractDocumentResponse uploadDocument(
+            @PathVariable UUID id,
+            @RequestParam(value = "name", required = false) @Size(max = 255) String name,
+            @RequestParam("file") MultipartFile file,
+            Authentication auth) {
+        return contracts.uploadSignedContract(id, name, file, auth.getName());
+    }
+
+    @GetMapping("/{id}/document/file")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','FINANCE_OFFICER','MULTIMEDIA_OFFICER')")
+    public ResponseEntity<StreamingResponseBody> downloadDocument(@PathVariable UUID id) {
+        MediaContractService.DownloadedContractDocument downloaded = contracts.downloadSignedContract(id);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
+        String filename = downloaded.document().getOriginalFilename();
+        if (filename == null || filename.isBlank()) {
+            filename = downloaded.document().getName();
+        }
+        headers.setContentDisposition(ContentDisposition.attachment()
+                .filename(filename, StandardCharsets.UTF_8)
+                .build());
+        headers.set("X-Content-Type-Options", "nosniff");
+        if (downloaded.document().getFileSize() != null) {
+            headers.setContentLength(downloaded.document().getFileSize());
+        }
+        return ResponseEntity.ok()
+                .headers(headers)
+                .body(output -> {
+                    try (var input = downloaded.content()) {
+                        input.transferTo(output);
+                    }
+                });
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<ProblemDetail> missingFilePart(MissingServletRequestPartException exception) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST, "The required file part is missing.");
+        problem.setTitle("Bad request");
+        problem.setProperty("code", "INVALID_REQUEST");
+        return ResponseEntity.badRequest()
+                .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .body(problem);
+    }
+}

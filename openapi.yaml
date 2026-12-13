@@ -11278,6 +11278,118 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /media/contracts/{id}/document:
+    post:
+      tags:
+      - Media
+      operationId: uploadMediaContractDocument
+      x-required-roles:
+      - ADMINISTRATOR
+      - INNOVATION_COORDINATOR
+      - DEPARTMENT_COORDINATOR
+      - SECTOR_OFFICER
+      - MULTIMEDIA_OFFICER
+      summary: Upload the signed contract and sign the contract
+      description: 'Uploads the signed contract document and moves a DRAFT contract to SIGNED in one step.
+        Only a DRAFT contract can be signed (409). The authenticated user is recorded as the signer together
+        with the signing time. Accepted types are PDF, Word, JPG and PNG; the file must not be empty and must
+        fit the configured storage limit (413 when the server rejects it, 422 when it is an unsupported or
+        empty document). Recorded in the audit log as `media_contract.signed`.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The contract id
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                name:
+                  type: string
+                  maxLength: 255
+                  description: Optional display name; defaults to `Signed contract <code>`.
+      responses:
+        '201':
+          description: The stored signed contract document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaContractDocument'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          description: The uploaded file exceeds the configured size limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /media/contracts/{id}/document/file:
+    get:
+      tags:
+      - Media
+      operationId: downloadMediaContractDocument
+      x-required-roles:
+      - ADMINISTRATOR
+      - INNOVATION_COORDINATOR
+      - DEPARTMENT_COORDINATOR
+      - SECTOR_OFFICER
+      - FINANCE_OFFICER
+      - MULTIMEDIA_OFFICER
+      summary: Download the signed contract document
+      description: 'Streams the signed contract document as an attachment with an octet-stream content type
+        and nosniff protection. A contract without a signed document has no downloadable file (404).'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The contract id
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The signed contract document bytes
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+            X-Content-Type-Options:
+              schema:
+                type: string
+                enum:
+                - nosniff
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /media/requests:
     get:
       tags:
@@ -20857,6 +20969,21 @@ components:
           - string
           - 'null'
           format: uuid
+        signedBy:
+          type:
+          - string
+          - 'null'
+          description: The authenticated user who signed the contract.
+        signedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        signedContractDocument:
+          oneOf:
+          - $ref: '#/components/schemas/MediaContractDocument'
+          - type: 'null'
+          description: Present on the single-contract response; list responses omit it.
         assignedStaff:
           type: array
           items:
@@ -20997,6 +21124,49 @@ components:
           type: string
           format: uuid
           description: May be supplied only when moving to SIGNED.
+    MediaContractDocument:
+      type: object
+      required:
+      - id
+      - contractId
+      - name
+      - originalFilename
+      - contentType
+      - fileSize
+      - uploadedAt
+      - uploadedBy
+      - downloadUrl
+      properties:
+        id:
+          type: string
+          format: uuid
+        contractId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Display name, defaults to `Signed contract <code>`.
+        originalFilename:
+          type:
+          - string
+          - 'null'
+        contentType:
+          type:
+          - string
+          - 'null'
+        fileSize:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        uploadedAt:
+          type: string
+          format: date-time
+        uploadedBy:
+          type: string
+        downloadUrl:
+          type: string
+          description: Relative URL of the attachment stream.
     MediaRequestStatus:
       type: string
       description: New requests begin in REQUESTED; board operations may advance them through delivery.

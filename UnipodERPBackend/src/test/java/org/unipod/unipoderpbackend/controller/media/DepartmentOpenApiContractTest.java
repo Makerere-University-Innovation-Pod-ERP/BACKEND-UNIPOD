@@ -33,6 +33,7 @@ import org.unipod.unipoderpbackend.dto.booking.TimetableEntryResponse;
 import org.unipod.unipoderpbackend.dto.media.MediaBoardOverview;
 import org.unipod.unipoderpbackend.dto.media.MediaBoardRequest;
 import org.unipod.unipoderpbackend.dto.operations.MediaRequestQuoteRequest;
+import org.unipod.unipoderpbackend.dto.operations.MediaContractDocumentResponse;
 import org.unipod.unipoderpbackend.dto.media.UpdateMediaDetailsRequest;
 import org.unipod.unipoderpbackend.dto.media.UpdateMediaStatusRequest;
 import org.unipod.unipoderpbackend.dto.training.BootcampAttendance;
@@ -107,6 +108,10 @@ class DepartmentOpenApiContractTest {
                 Set.of("201", "400", "401", "403", "404", "422"));
         assertOperation("/media/contracts/{id}/status", "patch", "transitionMediaContract", "Media", contractManage,
                 Set.of("200", "400", "401", "403", "404", "409", "422"));
+        assertOperation("/media/contracts/{id}/document", "post", "uploadMediaContractDocument", "Media",
+                contractManage, Set.of("201", "400", "401", "403", "404", "409", "413", "422"));
+        assertOperation("/media/contracts/{id}/document/file", "get", "downloadMediaContractDocument", "Media",
+                contractRead, Set.of("200", "401", "403", "404"));
         assertOperation("/media/requests", "get", "listMediaRequests", "Media", Set.of(), Set.of("200", "400", "401"));
         assertOperation("/media/requests", "post", "createMediaRequest", "Media", requestCreate,
                 Set.of("201", "400", "401", "403", "404", "422"));
@@ -193,6 +198,7 @@ class DepartmentOpenApiContractTest {
         assertFields("UpdateMediaStatusRequest", UpdateMediaStatusRequest.class);
         assertFields("UpdateMediaDetailsRequest", UpdateMediaDetailsRequest.class);
         assertFields("MediaRequestQuoteRequest", MediaRequestQuoteRequest.class);
+        assertFields("MediaContractDocument", MediaContractDocumentResponse.class);
         assertFields("TimetableEntry", TimetableEntryResponse.class);
         assertFields("LabBooking", LabBookingResponse.class);
         assertFields("LabCalendar", LabCalendarResponse.class);
