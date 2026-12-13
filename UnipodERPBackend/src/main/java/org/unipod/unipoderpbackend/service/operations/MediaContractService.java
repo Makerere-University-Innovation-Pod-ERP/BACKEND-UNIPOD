@@ -1,5 +1,7 @@
 package org.unipod.unipoderpbackend.service.operations;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -25,6 +27,8 @@ import org.unipod.unipoderpbackend.service.finance.InvoiceService;
 
 @Service
 public class MediaContractService {
+    private static final Logger log = LoggerFactory.getLogger(MediaContractService.class);
+
     private final MediaContractRepository contracts;
     private final SubmissionDocumentRepository documents;
     private final InvoiceService invoices;
@@ -148,20 +152,26 @@ public class MediaContractService {
                     "OPERATIONS_INVALID", "Could not read milestone payment dates.", exception);
         }
         List<UUID> ids = new ArrayList<>();
+        long agreedPrice = c.getAgreedPrice();
         if (node.isArray() && node.size() > 0) {
-            long share = Math.max(1, c.getAgreedPrice() / node.size());
+            long total = 0;
+            long share = Math.max(1, agreedPrice / node.size());
             int idx = 0;
             for (JsonNode m : node) {
                 idx++;
                 String label = m.isObject() && m.hasNonNull("label") ? m.get("label").asText() : ("Milestone " + idx);
                 long amount = m.isObject() && m.has("amount") ? m.get("amount").asLong(share) : share;
+                total += amount;
                 var inv = invoices.create(new CreateInvoiceRequest(customerEmail, customerName, "MULTIMEDIA",
                         "Media contract " + c.getCode() + " - " + label, amount, InvoiceSourceType.JOB, c.getId().toString()), actor);
                 ids.add(inv.id());
             }
+            if (total > agreedPrice) {
+                log.warn("Milestone invoice total {} exceeds agreed price {} for contract {}", total, agreedPrice, c.getCode());
+            }
         } else {
             var inv = invoices.create(new CreateInvoiceRequest(customerEmail, customerName, "MULTIMEDIA",
-                    "Media contract " + c.getCode() + " - " + c.getEventName(), c.getAgreedPrice(), InvoiceSourceType.JOB, c.getId().toString()), actor);
+                    "Media contract " + c.getCode() + " - " + c.getEventName(), agreedPrice, InvoiceSourceType.JOB, c.getId().toString()), actor);
             ids.add(inv.id());
         }
         c.setInvoiceIds(writeJson(ids), clock.instant());

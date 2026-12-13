@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import java.util.Set;
 import java.util.UUID;
 
 public record CreateBookingRequest(
@@ -17,7 +18,8 @@ public record CreateBookingRequest(
         @Size(max = 16) String requestType,
         Boolean isEquipmentRequest,
         @Size(max = 255) String equipmentName,
-        @Size(max = 2000) String purposeDetail
+        @Size(max = 2000) String purposeDetail,
+        @Size(max = 20) Set<UUID> guestIds
 ) {
 }
 
