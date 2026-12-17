@@ -6,7 +6,9 @@ import java.time.LocalDate;
 import java.util.UUID;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+import org.unipod.unipoderpbackend.exception.operations.InvalidOperationsRequestException;
 import org.unipod.unipoderpbackend.exception.operations.OperationsConflictException;
+import org.unipod.unipoderpbackend.exception.operations.SignedContractDocumentRequiredException;
 
 @Entity
 @Table(name = "media_contracts")
@@ -31,6 +33,10 @@ public class MediaContract {
     private String milestonePaymentDates = "[]";
     @Column(name = "signed_contract_doc_id")
     private UUID signedContractDocId;
+    @Column(name = "signed_by", length = 254)
+    private String signedBy;
+    @Column(name = "signed_at")
+    private Instant signedAt;
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "assigned_staff", nullable = false, columnDefinition = "jsonb")
     private String assignedStaff = "[]";
@@ -85,7 +91,7 @@ public class MediaContract {
         this.assignedStaff = assignedStaff == null ? "[]" : assignedStaff;
         this.updatedAt = now;
     }
-    public void transitionTo(MediaContractStatus target, UUID signedContractDocId, Instant now) {
+    public void transitionTo(MediaContractStatus target, UUID signedContractDocId, String signedBy, Instant now) {
         boolean valid = switch (status) {
             case "DRAFT" -> target == MediaContractStatus.SIGNED || target == MediaContractStatus.CANCELLED;
             case "SIGNED" -> target == MediaContractStatus.IN_PROGRESS || target == MediaContractStatus.CANCELLED;
@@ -93,18 +99,19 @@ public class MediaContract {
             default -> false;
         };
         if (!valid) {
-            throw new org.unipod.unipoderpbackend.exception.operations.OperationsConflictException(
+            throw new OperationsConflictException(
                     "INVALID_CONTRACT_TRANSITION", "The media contract cannot move from " + status + " to " + target + ".");
         }
         if (target == MediaContractStatus.SIGNED) {
             UUID documentId = signedContractDocId == null ? this.signedContractDocId : signedContractDocId;
             if (documentId == null) {
-                throw new org.unipod.unipoderpbackend.exception.operations.InvalidOperationsRequestException(
-                        "A signed contract document is required to mark the contract as signed.");
+                throw new SignedContractDocumentRequiredException();
             }
             this.signedContractDocId = documentId;
+            this.signedBy = signedBy;
+            this.signedAt = now;
         } else if (signedContractDocId != null) {
-            throw new org.unipod.unipoderpbackend.exception.operations.InvalidOperationsRequestException(
+            throw new InvalidOperationsRequestException(
                     "A signed contract document can only be supplied when signing the contract.");
         }
         this.status = target.name();
@@ -120,6 +127,8 @@ public class MediaContract {
     public String getCurrency() { return currency; }
     public String getMilestonePaymentDates() { return milestonePaymentDates; }
     public UUID getSignedContractDocId() { return signedContractDocId; }
+    public String getSignedBy() { return signedBy; }
+    public Instant getSignedAt() { return signedAt; }
     public String getAssignedStaff() { return assignedStaff; }
     public String getStatus() { return status; }
     public String getInvoiceIds() { return invoiceIds; }
