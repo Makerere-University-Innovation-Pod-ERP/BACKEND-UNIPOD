@@ -55,7 +55,8 @@ final class MediaBoardTestData {
                     submitter_id, stage, code, received_at, receiving_officer, created_at, updated_at
                 ) VALUES (?, 'GENERAL', 'Media brief', 'Purpose', 'Problem',
                     'reception@test.local', ?, 'FORWARDED', ?, ?, 'reception@test.local', ?, ?)
-                """, id, submitterId, "BRF-T-" + id, Timestamp.from(at), Timestamp.from(at), Timestamp.from(at));
+                """, id, submitterId, "BRF-" + id.toString().substring(0, 8), Timestamp.from(at),
+                Timestamp.from(at), Timestamp.from(at));
         return id;
     }
 
