@@ -1,0 +1,20 @@
+UNIPOD INNOVATION HUB — SIGNED CONTRACT TEMPLATE
+
+Contract Code: {code}
+Client: {client}
+Event: {event_name}
+Event Date: {event_date}
+Venue: {venue}
+Agreed Price: {agreed_price} {currency}
+Customer Email: {customer_email}
+Signed Contract Document ID: {signed_contract_doc_id}
+Assigned Staff: {assigned_staff}
+Status: {status}
+Created By: {created_by}
+Created At: {created_at}
+
+Milestone Payment Dates: {milestone_payment_dates}
+
+This template is a static reference for signed media contracts.
+Generate milestone invoices from the milestone_payment_dates field,
+each not exceeding the agreed_price in total.

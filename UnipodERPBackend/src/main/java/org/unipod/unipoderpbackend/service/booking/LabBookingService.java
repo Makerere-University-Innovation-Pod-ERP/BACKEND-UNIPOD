@@ -65,7 +65,7 @@ public class LabBookingService {
 
         BookingResponse created = bookings.createApproved(new CreateBookingRequest(
                 facility, request.purpose().strip(), starts, ends, request.groupSize(),
-                null, null, null, null, null), actor.email());
+                null, null, null, null, null, null), actor.email());
 
         String bookedBy = request.bookedBy() == null || request.bookedBy().isBlank()
                 ? staffNames.displayName(actor.email()) : request.bookedBy().strip();

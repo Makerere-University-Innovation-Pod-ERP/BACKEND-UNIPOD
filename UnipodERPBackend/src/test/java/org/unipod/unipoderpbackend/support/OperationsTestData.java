@@ -125,6 +125,17 @@ public final class OperationsTestData {
         return id;
     }
 
+
+    /** An enabled SUBMITTER account for use as a booking guest. */
+    public static UUID submitter(JdbcTemplate jdbcTemplate, String email) {
+        UUID id = UUID.randomUUID();
+        Timestamp now = Timestamp.from(SEEDED_AT);
+        jdbcTemplate.update(
+                "INSERT INTO api_users (id, email, password_hash, role, enabled, created_at, updated_at) "
+                        + "VALUES (?, ?, 'hash', 'SUBMITTER', TRUE, ?, ?)",
+                id, email, now, now);
+        return id;
+    }
     public static UUID invoice(JdbcTemplate jdbcTemplate, String sourceType, String sourceId, String customerEmail,
                                String status, Instant createdAt) {
         UUID id = UUID.randomUUID();
@@ -147,3 +158,4 @@ public final class OperationsTestData {
                 UUID.randomUUID(), invoiceId, status, Timestamp.from(uploadedAt));
     }
 }
+

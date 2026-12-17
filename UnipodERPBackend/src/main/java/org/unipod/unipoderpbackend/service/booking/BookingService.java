@@ -19,23 +19,32 @@ import org.unipod.unipoderpbackend.dto.booking.BookingResponse;
 import org.unipod.unipoderpbackend.dto.booking.CreateBookingRequest;
 import org.unipod.unipoderpbackend.exception.booking.BookingConflictException;
 import org.unipod.unipoderpbackend.exception.booking.BookingNotFoundException;
+import org.unipod.unipoderpbackend.exception.operations.OperationsConflictException;
 import org.unipod.unipoderpbackend.exception.booking.FacilityNotFoundException;
 import org.unipod.unipoderpbackend.exception.booking.InvalidBookingException;
 import org.unipod.unipoderpbackend.model.booking.Booking;
+import org.unipod.unipoderpbackend.model.booking.BookingParticipant;
 import org.unipod.unipoderpbackend.model.booking.BookingStatus;
 import org.unipod.unipoderpbackend.model.booking.Facility;
 import org.unipod.unipoderpbackend.model.booking.FacilityStatus;
+import org.unipod.unipoderpbackend.model.finance.InvoiceSourceType;
+import org.unipod.unipoderpbackend.model.finance.InvoiceStatus;
 import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.model.notification.NotificationEntityTypes;
 import org.unipod.unipoderpbackend.model.notification.NotificationEvent;
 import org.unipod.unipoderpbackend.model.notification.NotificationType;
+import org.unipod.unipoderpbackend.repository.auth.ApiUserRepository;
+import org.unipod.unipoderpbackend.repository.booking.BookingParticipantRepository;
 import org.unipod.unipoderpbackend.repository.booking.BookingRepository;
 import org.unipod.unipoderpbackend.repository.booking.FacilityRepository;
+import org.unipod.unipoderpbackend.repository.finance.InvoiceRepository;
 import org.unipod.unipoderpbackend.repository.operations.DepartmentLookup;
 import org.unipod.unipoderpbackend.repository.operations.MachineBookingEligibilityRepository;
 import org.unipod.unipoderpbackend.repository.operations.TimetableBlockRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
+import org.unipod.unipoderpbackend.service.booking.BookingPaymentConfig;
 import org.unipod.unipoderpbackend.service.notification.NotificationService;
+import org.unipod.unipoderpbackend.service.submitter.SubmitterDirectoryService;
 
 @Service
 public class BookingService {
@@ -55,6 +64,11 @@ public class BookingService {
     private final MachineBookingEligibilityRepository eligibilities;
     private final DepartmentLookup departments;
     private final Clock clock;
+    private final BookingParticipantRepository participants;
+    private final SubmitterDirectoryService submitters;
+    private final ApiUserRepository users;
+    private final InvoiceRepository invoices;
+    private final BookingPaymentConfig paymentConfig;
 
     public BookingService(
             BookingRepository bookings,
@@ -64,7 +78,12 @@ public class BookingService {
             TimetableBlockRepository timetable,
             MachineBookingEligibilityRepository eligibilities,
             DepartmentLookup departments,
-            Clock clock
+            Clock clock,
+            BookingParticipantRepository participants,
+            SubmitterDirectoryService submitters,
+            ApiUserRepository users,
+            InvoiceRepository invoices,
+            BookingPaymentConfig paymentConfig
     ) {
         this.bookings = bookings;
         this.facilities = facilities;
@@ -74,6 +93,11 @@ public class BookingService {
         this.eligibilities = eligibilities;
         this.departments = departments;
         this.clock = clock;
+        this.participants = participants;
+        this.submitters = submitters;
+        this.users = users;
+        this.invoices = invoices;
+        this.paymentConfig = paymentConfig;
     }
 
     @Transactional
@@ -135,6 +159,7 @@ public class BookingService {
                 now
         );
         bookings.saveAndFlush(booking);
+        saveGuests(booking.getId(), request.guestIds());
         auditTrail.record(actor, "booking.created", "booking", booking.getId(), null,
                 AuditTrail.details(
                         "reference", booking.getReference(),
@@ -268,6 +293,7 @@ public class BookingService {
             requireMachineEligibilityIfNeeded(facility, booking.getRequesterId());
             requireNoConflict(facility.getId(), booking.getStartsAt(), booking.getEndsAt(), booking.getId());
             requireNoTimetableClash(facility.getId(), booking.getStartsAt(), booking.getEndsAt());
+            requirePaymentIfNeeded(booking);
             if (booking.isEquipmentRequest() || "EQUIPMENT".equalsIgnoreCase(booking.getRequestType()) || "ALLOCATION".equalsIgnoreCase(booking.getRequestType())) {
                 booking.approveOut(clean(note), actor, "WORKING", clock.instant());
             } else {
@@ -454,5 +480,40 @@ public class BookingService {
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private void requirePaymentIfNeeded(Booking booking) {
+        String requesterEmail = booking.getRequesterId();
+        if (requesterEmail == null || !requesterEmail.contains("@")) {
+            return;
+        }
+        var user = users.findByEmailIgnoreCase(requesterEmail);
+        if (user.isEmpty()) {
+            return;
+        }
+        String role = user.get().getRole().name();
+        Boolean required = paymentConfig.requiredByRole().get(role);
+        if (Boolean.TRUE.equals(required)) {
+            var paidInvoice = invoices.findFirstBySourceTypeAndSourceIdOrderByCreatedAtDescIdDesc(
+                    InvoiceSourceType.BOOKING, booking.getId().toString());
+            if (paidInvoice.isEmpty() || paidInvoice.get().getStatus() != InvoiceStatus.PAID) {
+                throw new OperationsConflictException(
+                        "PAYMENT_REQUIRED",
+                        "Payment is required before this booking can be approved."
+                );
+            }
+        }
+    }
+
+    private void saveGuests(UUID bookingId, Set<UUID> guestIds) {
+        if (guestIds == null || guestIds.isEmpty()) {
+            return;
+        }
+        Instant now = clock.instant();
+        for (UUID guestId : guestIds) {
+            submitters.requireSubmitter(guestId);
+            participants.save(new BookingParticipant(bookingId, guestId, now));
+        }
+        participants.flush();
     }
 }

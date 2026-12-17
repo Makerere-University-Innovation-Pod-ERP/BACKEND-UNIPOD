@@ -6,6 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -40,6 +42,16 @@ public class MediaContractController {
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','FINANCE_OFFICER','MULTIMEDIA_OFFICER')")
     public Map<String,Object> get(@PathVariable UUID id) { return contracts.get(id); }
+
+    @GetMapping("/template")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR','INNOVATION_COORDINATOR','DEPARTMENT_COORDINATOR','SECTOR_OFFICER','FINANCE_OFFICER','MULTIMEDIA_OFFICER')")
+    public ResponseEntity<Resource> template() {
+        Resource resource = new ClassPathResource("static/signed-contract-template.txt");
+        return ResponseEntity.ok()
+                .contentType(MediaType.TEXT_PLAIN)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"signed-contract-template.txt\"")
+                .body(resource);
+    }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)

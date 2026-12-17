@@ -90,7 +90,7 @@ public class TextileBookingService {
         int expected = request.capacity() == null ? 1 : request.capacity();
 
         BookingResponse created = bookings.createApproved(new CreateBookingRequest(
-                facility, request.purpose().strip(), starts, ends, expected, null, null, null, null, null),
+                facility, request.purpose().strip(), starts, ends, expected, null, null, null, null, null, null),
                 actor.email());
 
         details.saveAndFlush(new DepartmentBookingDetail(
