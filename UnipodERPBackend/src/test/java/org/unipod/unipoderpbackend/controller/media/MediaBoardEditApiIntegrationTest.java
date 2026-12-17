@@ -115,6 +115,45 @@ class MediaBoardEditApiIntegrationTest {
     }
 
     @Test
+    void deliveringFilesResolvesTheirMetadataAndDownloadUrl() throws Exception {
+        UUID linkedBrief = MediaBoardTestData.brief(jdbcTemplate, "owner@test.local", NOW);
+        UUID documentId = MediaBoardTestData.document(
+                jdbcTemplate, linkedBrief, "Final cut", UUID.randomUUID().toString(), NOW);
+        UUID id = MediaBoardTestData.requestForBrief(jdbcTemplate, linkedBrief, "IN_PRODUCTION", NOW);
+
+        mockMvc.perform(deliver(id, """
+                {"delivery_links":[],"file_ids":["%s"],"note_to_submitter":"Ready"}""".formatted(documentId), admin()))
+                .andExpect(status().isOk());
+
+        JsonNode view = ZodShape.parse(mockMvc.perform(get("/media/requests/{id}", id).with(admin()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode file = view.get("deliveryPayload").get("files").get(0);
+        assertEquals(documentId.toString(), file.get("document_id").asString());
+        assertEquals("Final cut", file.get("name").asString());
+        assertEquals("Final cut.mp4", file.get("file_name").asString());
+        assertEquals("video/mp4", file.get("content_type").asString());
+        assertEquals(2048, file.get("size").asInt());
+        assertEquals("/submissions/" + linkedBrief + "/documents/" + documentId + "/file",
+                file.get("download_url").asString());
+    }
+
+    @Test
+    void deliveringAFileFromAnotherBriefIsRejectedAndLeavesTheRequestOpen() throws Exception {
+        UUID linkedBrief = MediaBoardTestData.brief(jdbcTemplate, "owner@test.local", NOW);
+        UUID foreignBrief = MediaBoardTestData.brief(jdbcTemplate, "owner@test.local", NOW);
+        UUID foreignDocument = MediaBoardTestData.document(
+                jdbcTemplate, foreignBrief, "Someone else's file", UUID.randomUUID().toString(), NOW);
+        UUID id = MediaBoardTestData.requestForBrief(jdbcTemplate, linkedBrief, "IN_PRODUCTION", NOW);
+
+        mockMvc.perform(deliver(id, """
+                {"delivery_links":[],"file_ids":["%s"]}""".formatted(foreignDocument), admin()))
+                .andExpect(status().isUnprocessableContent());
+
+        assertEquals("IN_PRODUCTION", jdbcTemplate.queryForObject(
+                "SELECT status FROM media_requests WHERE id = ?", String.class, id));
+    }
+
+    @Test
     void statusEndpointRejectsDeliveredAndPointsToDeliverAction() throws Exception {
         UUID id = MediaBoardTestData.request(jdbcTemplate, "Needs payload", "IN_PRODUCTION", NOW);
 

@@ -44,10 +44,12 @@ class MediaBoardServiceTest {
     private final ServiceRequestProgress progress = mock(ServiceRequestProgress.class);
     private final NotificationService notifications = mock(NotificationService.class);
     private final ObjectMapper mapper = new ObjectMapper();
+    private final MediaDeliveryPayload deliveryPayload = new MediaDeliveryPayload(
+            mock(org.unipod.unipoderpbackend.repository.submission.SubmissionDocumentRepository.class), mapper);
     private final MediaBoardService service = new MediaBoardService(
             requests, access, audit, notifications, java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC),
             paymentStatus, progress, mock(org.unipod.unipoderpbackend.repository.operations.DepartmentLookup.class),
-            mapper);
+            deliveryPayload);
     private final Actor actor = new Actor("media@example.org", ApiUserRole.MULTIMEDIA_OFFICER, Set.of());
 
     @Test

@@ -35,4 +35,38 @@ final class MediaBoardTestData {
                 scheduledAt == null ? null : Timestamp.from(scheduledAt), description);
         return id;
     }
+
+    /** A media request linked to a brief, for delivery tests that reference uploaded documents. */
+    static UUID requestForBrief(JdbcTemplate jdbcTemplate, UUID briefId, String status, Instant updatedAt) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO media_requests (id, code, brief_id, submitter_id, title, status, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                id, "MRQ-T-" + id.toString().substring(0, 8), briefId, "owner@test.local",
+                "Brief-linked media", status, Timestamp.from(updatedAt), Timestamp.from(updatedAt));
+        return id;
+    }
+
+    static UUID brief(JdbcTemplate jdbcTemplate, String submitterId, Instant at) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO submissions (
+                    id, category, title, purpose, problem_addressed, registered_by,
+                    submitter_id, stage, code, received_at, receiving_officer, created_at, updated_at
+                ) VALUES (?, 'GENERAL', 'Media brief', 'Purpose', 'Problem',
+                    'reception@test.local', ?, 'FORWARDED', ?, ?, 'reception@test.local', ?, ?)
+                """, id, submitterId, "BRF-T-" + id, Timestamp.from(at), Timestamp.from(at), Timestamp.from(at));
+        return id;
+    }
+
+    static UUID document(JdbcTemplate jdbcTemplate, UUID briefId, String name, String fileReference, Instant at) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("""
+                INSERT INTO documents (
+                    id, submission_id, name, document_type, status, file_reference,
+                    content_type, file_size, original_filename, version, created_by, created_at
+                ) VALUES (?, ?, ?, 'OTHER', 'SUBMITTED', ?, 'video/mp4', 2048, ?, 1, 'media@test.local', ?)
+                """, id, briefId, name, fileReference, name + ".mp4", Timestamp.from(at));
+        return id;
+    }
 }

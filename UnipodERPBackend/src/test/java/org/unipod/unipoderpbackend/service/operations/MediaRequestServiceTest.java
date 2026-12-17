@@ -63,12 +63,12 @@ class MediaRequestServiceTest {
             mock(DepartmentOrderRepository.class),
             mock(NotificationService.class),
             mock(AuditTrail.class),
-            mock(ObjectMapper.class),
             Clock.fixed(NOW, ZoneOffset.UTC),
             priceListItems,
             priceList,
             departments,
-            mock(org.unipod.unipoderpbackend.service.media.ServiceRequestProgress.class)
+            mock(org.unipod.unipoderpbackend.service.media.ServiceRequestProgress.class),
+            mock(org.unipod.unipoderpbackend.service.media.MediaDeliveryPayload.class)
     );
 
     @Test
