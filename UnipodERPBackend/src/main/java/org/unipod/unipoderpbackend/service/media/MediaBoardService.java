@@ -31,8 +31,6 @@ import org.unipod.unipoderpbackend.repository.operations.MediaRequestRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditService;
 import org.unipod.unipoderpbackend.service.notification.NotificationService;
 import org.unipod.unipoderpbackend.service.operations.DepartmentAccess;
-import org.unipod.unipoderpbackend.service.operations.MediaRequestService;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Changes made from the media board. Each change locks the request row first, so two people moving the
@@ -53,7 +51,7 @@ public class MediaBoardService {
     private final MediaPaymentStatusResolver paymentStatus;
     private final ServiceRequestProgress progress;
     private final DepartmentLookup departments;
-    private final ObjectMapper mapper;
+    private final MediaDeliveryPayload deliveryPayload;
 
     public MediaBoardService(
             MediaRequestRepository requests,
@@ -64,7 +62,7 @@ public class MediaBoardService {
             MediaPaymentStatusResolver paymentStatus,
             ServiceRequestProgress progress,
             DepartmentLookup departments,
-            ObjectMapper mapper) {
+            MediaDeliveryPayload deliveryPayload) {
         this.requests = requests;
         this.access = access;
         this.audit = audit;
@@ -73,7 +71,7 @@ public class MediaBoardService {
         this.paymentStatus = paymentStatus;
         this.progress = progress;
         this.departments = departments;
-        this.mapper = mapper;
+        this.deliveryPayload = deliveryPayload;
     }
 
     /** The Multimedia facilities a request can be assigned to. */
@@ -124,7 +122,7 @@ public class MediaBoardService {
         MediaRequest request = lock(id);
         request.validateMoveTo(MediaBoardStatus.DELIVERED);
 
-        String payloadJson = MediaRequestService.serializeDeliveryPayload(delivery, mapper);
+        String payloadJson = deliveryPayload.serialize(request, delivery);
         String before = request.getStatus();
         request.deliver(payloadJson, actor.email(), clock.instant());
         requests.saveAndFlush(request);

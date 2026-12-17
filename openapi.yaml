@@ -4399,8 +4399,11 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
+      - SUBMITTER
       summary: Download a case document
-      description: The response is always an attachment with an octet-stream content type and nosniff protection.
+      description: 'The response is always an attachment with an octet-stream content type and nosniff protection.
+        Staff roles can download any document. A `SUBMITTER` can only download documents on their own brief; other briefs
+        return `404`.'
       parameters:
       - $ref: '#/components/parameters/SubmissionId'
       - name: documentId
@@ -9525,10 +9528,11 @@ paths:
       - MULTIMEDIA_OFFICER
       summary: Deliver a media board request
       description: 'Delivers an IN_PRODUCTION media request with structured delivery links, file references, and/or a
-        submitter note. Stores the delivery payload, stamps delivery time/actor, moves a linked submission to in
-        progress (delivery never completes it), and notifies the submitter when their identity is an email address. At
-        least one link, file, or non-blank note is required. A delivered, completed or cancelled request is `409`.
-        A coordinator must belong to the Multimedia department.'
+        submitter note. File ids must name uploaded documents on the request''s linked brief and are resolved into the
+        stored payload''s `files` entries with download URLs. Stores the delivery payload, stamps delivery time/actor,
+        moves a linked submission to in progress (delivery never completes it), and notifies the submitter when their
+        identity is an email address. At least one link, file, or non-blank note is required. A delivered, completed or
+        cancelled request is `409`. A coordinator must belong to the Multimedia department.'
       parameters:
       - name: id
         in: path
@@ -11565,9 +11569,11 @@ paths:
 
         submission to in progress (delivery never completes it), and notifies the submitter when their identity is
 
-        an email address. A delivered, completed or cancelled request is `409`. The response also includes the
+        an email address. File ids must name uploaded documents on the request''s linked brief and are resolved into
 
-        linked submission''s `briefStatus` and an updated `boardCard` with the card status.
+        the stored payload''s `files` entries with download URLs. A delivered, completed or cancelled request is `409`.
+
+        The response also includes the linked submission''s `briefStatus` and an updated `boardCard` with the card status.
 
         '
       parameters:
@@ -21116,11 +21122,17 @@ components:
           - 'null'
     MediaDeliveryPayload:
       type: object
+      description: The delivery record stamped on a media request. `files` is resolved from `file_ids`; deliveries stored before resolution are enriched on read.
       properties:
         delivery_links:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/MediaDeliveryLink'
+        files:
+          type: array
+          description: Uploaded documents on the request's brief that were delivered to the submitter.
+          items:
+            $ref: '#/components/schemas/MediaDeliveredFile'
         file_ids:
           type: array
           items:
@@ -21128,6 +21140,37 @@ components:
             format: uuid
         note_to_submitter:
           type: string
+          nullable: true
+    MediaDeliveredFile:
+      type: object
+      required:
+      - document_id
+      - name
+      - download_url
+      properties:
+        document_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        file_name:
+          type: string
+          nullable: true
+        document_type:
+          type: string
+        content_type:
+          type: string
+          nullable: true
+        size:
+          type: integer
+          format: int64
+          nullable: true
+        version:
+          type: integer
+          format: int64
+        download_url:
+          type: string
+          description: Authenticated download path, `/submissions/{briefId}/documents/{documentId}/file`.
     MediaRequest:
       type: object
       required:
@@ -21370,7 +21413,7 @@ components:
     MediaDeliverRequest:
       type: object
       additionalProperties: false
-      description: At least one delivery link, one file reference, or a non-blank note is required.
+      description: 'At least one delivery link, one file reference, or a non-blank note is required. Each `file_ids` entry must be a stored document on the request''s linked brief; the delivery record resolves them into `files` with metadata and download URLs.'
       properties:
         delivery_links:
           type: array
