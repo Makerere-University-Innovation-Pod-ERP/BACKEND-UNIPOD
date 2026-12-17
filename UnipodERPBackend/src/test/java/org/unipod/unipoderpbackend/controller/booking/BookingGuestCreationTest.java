@@ -72,7 +72,7 @@ class BookingGuestCreationTest {
 
         mockMvc.perform(post("/me/bookings").with(as("SUBMITTER"))
                         .contentType(MediaType.APPLICATION_JSON).content(bookingJson))
-                .andExpect(status().isUnprocessableContent());
+                .andExpect(status().isBadRequest());
 
         // Booking should not exist because the transaction rolled back
         long count = jdbcTemplate.queryForObject(
