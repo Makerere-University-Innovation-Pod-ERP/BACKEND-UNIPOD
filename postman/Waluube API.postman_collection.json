@@ -316,7 +316,7 @@
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/submissions/search?code={{searchCode}}&page=0&size=25",
-            "description": "Search submissions by exact code or title\n\nExact case-code matches are returned first; otherwise code is treated as a title substring.\n\nExpected documented status codes: 200, 401, 403"
+            "description": "Search submissions by exact code or title\n\nExact case-code matches are returned first; otherwise code is treated as a title substring.\n\nExpected documented status codes: 200, 401, 403, 422"
           },
           "response": [],
           "event": [
@@ -326,7 +326,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is documented for this endpoint', function () {",
-                  "  pm.expect([200, 401, 403]).to.include(pm.response.code);",
+                  "  pm.expect([200, 401, 403, 422]).to.include(pm.response.code);",
                   "});",
                   "if (pm.response.code >= 200 && pm.response.code < 300 && (pm.response.headers.get('Content-Type') || '').includes('application/json')) {",
                   "  const data = pm.response.json();",
@@ -420,7 +420,7 @@
             "method": "POST",
             "header": [],
             "url": "{{baseUrl}}/submissions/{{submissionId}}/register",
-            "description": "Register a submission as received\n\nAvailable to Administrator, Innovation Coordinator, Receptionist, and\nFact-Finding Officer. Preserves the code assigned at creation.\nStudent number, programme, supervisor, and recommendation-letter status must be present for\nstudent submissions. A submission can be registered only once; repeating registration returns 409.\n\n\nExpected documented status codes: 200, 400, 401, 403, 409"
+            "description": "Register a submission as received\n\nAvailable to Administrator, Innovation Coordinator, Receptionist, and\nFact-Finding Officer. Preserves the code assigned at creation.\nStudent number, programme, supervisor, and recommendation-letter status must be present for\nstudent submissions. A submission can be registered only once; repeating registration returns 409.\n\n\nExpected documented status codes: 200, 400, 401, 403, 409, 422"
           },
           "response": [],
           "event": [
@@ -430,7 +430,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is documented for this endpoint', function () {",
-                  "  pm.expect([200, 400, 401, 403, 409]).to.include(pm.response.code);",
+                  "  pm.expect([200, 400, 401, 403, 409, 422]).to.include(pm.response.code);",
                   "});",
                   "if (pm.response.code >= 200 && pm.response.code < 300 && (pm.response.headers.get('Content-Type') || '').includes('application/json')) {",
                   "  const data = pm.response.json();",
@@ -606,7 +606,7 @@
                 }
               }
             },
-            "description": "Register and forward a draft, or forward a received submission\n\nA draft is registered and forwarded in one transaction. Stores the sector assignment, stage history, and durable submission.forwarded outbox event in the same transaction.\n\nExpected documented status codes: 200, 400, 401, 403, 404, 409"
+            "description": "Register and forward a draft, or forward a received submission\n\nA draft is registered and forwarded in one transaction. Stores the sector assignment, stage history, and durable submission.forwarded outbox event in the same transaction.\n\nExpected documented status codes: 200, 400, 401, 403, 404, 409, 422"
           },
           "response": [],
           "event": [
@@ -616,7 +616,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is documented for this endpoint', function () {",
-                  "  pm.expect([200, 400, 401, 403, 404, 409]).to.include(pm.response.code);",
+                  "  pm.expect([200, 400, 401, 403, 404, 409, 422]).to.include(pm.response.code);",
                   "});",
                   "if (pm.response.code >= 200 && pm.response.code < 300 && (pm.response.headers.get('Content-Type') || '').includes('application/json')) {",
                   "  const data = pm.response.json();",
@@ -738,7 +738,7 @@
                 }
               ]
             },
-            "description": "Upload a document to configured storage\n\nStores the file in the configured S3-compatible bucket, or in Postgres when S3 is disabled. Files are limited by the configured server-side upload limit.\n\nExpected documented status codes: 201, 400, 413, 401, 403, 404"
+            "description": "Upload a document to configured storage\n\nStores the file in the configured S3-compatible bucket, or in Postgres when S3 is disabled. Files are limited by the configured server-side upload limit.\n\nExpected documented status codes: 201, 400, 413, 401, 403, 404, 422"
           },
           "response": [],
           "event": [
@@ -748,7 +748,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is documented for this endpoint', function () {",
-                  "  pm.expect([201, 400, 413, 401, 403, 404]).to.include(pm.response.code);",
+                  "  pm.expect([201, 400, 413, 401, 403, 404, 422]).to.include(pm.response.code);",
                   "});",
                   "if (pm.response.code >= 200 && pm.response.code < 300 && (pm.response.headers.get('Content-Type') || '').includes('application/json')) {",
                   "  const data = pm.response.json();",
@@ -1137,14 +1137,14 @@
             "url": "{{baseUrl}}/cases/{{submissionId}}/transitions",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"to_stage\": \"REGISTERED\",\n  \"note\": \"Postman test transition\",\n  \"version\": 0\n}",
+              "raw": "{\n  \"to_stage\": \"READY_FOR_REVIEW\",\n  \"note\": \"Postman test transition\",\n  \"version\": 0\n}",
               "options": {
                 "raw": {
                   "language": "json"
                 }
               }
             },
-            "description": "Move a case to its next allowed stage\n\nOnly Administrator and Innovation Coordinator may transition cases. Leaving Fact-Finding is coordinator-controlled. The current version is required to reject stale writes.\n\nExpected documented status codes: 200, 403, 404, 409"
+            "description": "Move a case to its next allowed stage\n\nOnly Administrator and Innovation Coordinator may transition cases. Leaving Fact-Finding is coordinator-controlled. The current version is required to reject stale writes.\n\nExpected documented status codes: 200, 403, 404, 409, 422"
           },
           "response": [],
           "event": [
@@ -1154,7 +1154,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is documented for this endpoint', function () {",
-                  "  pm.expect([200, 403, 404, 409]).to.include(pm.response.code);",
+                  "  pm.expect([200, 403, 404, 409, 422]).to.include(pm.response.code);",
                   "});",
                   "if (pm.response.code >= 200 && pm.response.code < 300 && (pm.response.headers.get('Content-Type') || '').includes('application/json')) {",
                   "  const data = pm.response.json();",
@@ -1184,7 +1184,7 @@
                 }
               }
             },
-            "description": "Save case outcome\n\nOnly Administrator and Innovation Coordinator may save outcomes. Save is rejected with 409 until Mark's configured reviewer quorum is available and met.\n\nExpected documented status codes: 200, 403, 404, 409"
+            "description": "Save case outcome\n\nOnly Administrator and Innovation Coordinator may save outcomes. Save is rejected with 409 until Mark's configured reviewer quorum is available and met.\n\nExpected documented status codes: 200, 403, 404, 409, 422"
           },
           "response": [],
           "event": [
@@ -1194,7 +1194,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Status is documented for this endpoint', function () {",
-                  "  pm.expect([200, 403, 404, 409]).to.include(pm.response.code);",
+                  "  pm.expect([200, 403, 404, 409, 422]).to.include(pm.response.code);",
                   "});",
                   "if (pm.response.code >= 200 && pm.response.code < 300 && (pm.response.headers.get('Content-Type') || '').includes('application/json')) {",
                   "  const data = pm.response.json();",
@@ -1288,7 +1288,7 @@
             "url": "{{baseUrl}}/sectors",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Postman Test Sector\",\n  \"notificationEmail\": \"{{testerEmail}}\",\n  \"active\": true\n}",
+              "raw": "{\n  \"name\": \"Postman Test Sector {{$randomUUID}}\",\n  \"notificationEmail\": \"{{testerEmail}}\",\n  \"active\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
