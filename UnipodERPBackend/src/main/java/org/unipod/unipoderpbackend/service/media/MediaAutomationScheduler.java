@@ -13,9 +13,12 @@ public class MediaAutomationScheduler {
     private static final Logger log = LoggerFactory.getLogger(MediaAutomationScheduler.class);
 
     private final MediaAutomationService automation;
+    private final MediaPaymentSchedulingService scheduling;
 
-    public MediaAutomationScheduler(MediaAutomationService automation) {
+    public MediaAutomationScheduler(
+            MediaAutomationService automation, MediaPaymentSchedulingService scheduling) {
         this.automation = automation;
+        this.scheduling = scheduling;
     }
 
     @Scheduled(fixedDelayString = "${media.automation.delay-ms:300000}")
@@ -28,6 +31,11 @@ public class MediaAutomationScheduler {
         int reminded = automation.remindUpcoming();
         if (reminded > 0) {
             log.info("Media automation sent {} upcoming reminder(s)", reminded);
+        }
+
+        int overdue = scheduling.sendOverdueReminders();
+        if (overdue > 0) {
+            log.info("Media automation sent {} SLA overdue reminder(s)", overdue);
         }
     }
 }

@@ -100,6 +100,13 @@ app:
       facility-location: ${MULTIMEDIA_FACILITY_LOCATION:}
       facility-capacity: ${MULTIMEDIA_FACILITY_CAPACITY:10}
 
+# Payment-confirmed media scheduling (A-BE6). An empty default assignee falls back to the
+# multimedia notification email above.
+media:
+  scheduling:
+    default-assignee: ${MEDIA_SCHEDULING_DEFAULT_ASSIGNEE:}
+    sla-days: ${MEDIA_SCHEDULING_SLA_DAYS:3}
+
 # CORS Configuration (Allowing your frontend app origins)
 cors:
   allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000}

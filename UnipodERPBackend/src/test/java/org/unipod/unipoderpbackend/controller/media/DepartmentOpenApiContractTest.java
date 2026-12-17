@@ -51,6 +51,7 @@ import org.unipod.unipoderpbackend.dto.training.UpdateFollowUpRequest;
 import org.unipod.unipoderpbackend.model.auth.AccountKind;
 import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
 import org.unipod.unipoderpbackend.model.media.MediaBoardStatus;
+import org.unipod.unipoderpbackend.model.notification.NotificationType;
 import org.unipod.unipoderpbackend.model.operations.PaymentStatus;
 import org.unipod.unipoderpbackend.model.training.TrainingTrack;
 import org.yaml.snakeyaml.Yaml;
@@ -183,6 +184,7 @@ class DepartmentOpenApiContractTest {
         assertEquals(names(PaymentStatus.values()), enumValues("PaymentStatus"));
         assertEquals(withRole(names(PaymentStatus.values()), "FREE"), propertyEnum("MediaBoardPayment", "status"));
         assertEquals(names(ApiUserRole.values()), enumValues("ApiUserRole"));
+        assertEquals(names(NotificationType.values()), propertyEnum("Notification", "type"));
         assertEquals(names(AccountKind.values()), propertyEnum("TrainingParticipant", "participantType"));
         assertEquals(names(TrainingTrack.values()), propertyEnum("CreateTrainingSessionRequest", "track"));
         assertEquals(names(TextileKind.values()), propertyEnum("TextileBooking", "kind"));

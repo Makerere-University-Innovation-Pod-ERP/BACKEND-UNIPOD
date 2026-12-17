@@ -36,6 +36,17 @@ final class MediaBoardTestData {
         return id;
     }
 
+    /** A board request with the SLA deadline left by a payment-confirmed auto-schedule. */
+    static UUID requestWithSla(JdbcTemplate jdbcTemplate, String title, String status, Instant updatedAt,
+                               Instant slaDueAt) {
+        UUID id = request(jdbcTemplate, title, status, updatedAt);
+        if (slaDueAt != null) {
+            jdbcTemplate.update("UPDATE media_requests SET sla_due_at = ? WHERE id = ?",
+                    Timestamp.from(slaDueAt), id);
+        }
+        return id;
+    }
+
     /** A media request linked to a brief, for delivery tests that reference uploaded documents. */
     static UUID requestForBrief(JdbcTemplate jdbcTemplate, UUID briefId, String status, Instant updatedAt) {
         UUID id = UUID.randomUUID();

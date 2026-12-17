@@ -1,6 +1,7 @@
 package org.unipod.unipoderpbackend.model.operations;
 
 import jakarta.persistence.*;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
@@ -46,6 +47,10 @@ public class MediaRequest {
 
     @Column(name = "reminder_sent_at")
     private Instant reminderSentAt;
+    @Column(name = "sla_due_at")
+    private Instant slaDueAt;
+    @Column(name = "overdue_reminder_sent_at")
+    private Instant overdueReminderSentAt;
     @Column(length = 2000)
     private String description;
     @Column(name = "price_list_item_id")
@@ -187,6 +192,44 @@ public class MediaRequest {
         this.reminderSentAt = now;
         this.updatedAt = now;
     }
+
+    /**
+     * Schedules a request whose payment Finance just confirmed (A-BE6). Only a request still in
+     * REQUESTED is moved, so an operator who scheduled it first is never overwritten and replaying
+     * the confirmation event has no further effect.
+     *
+     * @return true when this call performed the transition
+     */
+    public boolean autoSchedule(String assignee, Instant now, Duration slaWindow) {
+        if (!"REQUESTED".equals(status)) {
+            return false;
+        }
+        this.assignee = assignee;
+        this.scheduledAt = now;
+        this.slaDueAt = now.plus(slaWindow);
+        this.status = "SCHEDULED";
+        this.updatedAt = now;
+        return true;
+    }
+
+    /** True when the SLA deadline has elapsed and the request is still on the board. */
+    public boolean isSlaOverdue(Instant now) {
+        return slaDueAt != null && slaDueAt.isBefore(now)
+                && MediaBoardStatus.shown(status).filter(MediaBoardStatus::isOpen).isPresent();
+    }
+
+    public boolean isOverdueReminderSent() {
+        return overdueReminderSentAt != null;
+    }
+
+    public void markOverdueReminderSent(Instant now) {
+        this.overdueReminderSentAt = now;
+        this.updatedAt = now;
+    }
+
+    public Instant getSlaDueAt() { return slaDueAt; }
+    public Instant getOverdueReminderSentAt() { return overdueReminderSentAt; }
+
     public String getDescription() { return description; }
     public UUID getPriceListItemId() { return priceListItemId; }
     public Long getQuotedPriceUgx() { return quotedPriceUgx; }

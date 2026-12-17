@@ -15636,6 +15636,7 @@ components:
           - IMPROVEMENT_REQUESTED
           - NEW_VERSION_RECEIVED
           - PROJECT_CONFIRMED
+          - DEPARTMENT_RESPONDED
           - PAYMENT_PROOF_UPLOADED
           - PAYMENT_CONFIRMED
           - PAYMENT_REJECTED
@@ -15649,6 +15650,13 @@ components:
           - LOW_STOCK
           - AGREEMENT_EXPIRING
           - MEDIA_DELIVERED
+          - MENTORSHIP_FOLLOW_UP_SCHEDULED
+          - MENTORSHIP_FOLLOW_UP_UPDATED
+          - TRAINING_REGISTERED
+          - BOOKING_PARTICIPANT_ADDED
+          - MEDIA_SCHEDULE_REMINDER
+          - MEDIA_SCHEDULE_OVERAGE
+          - MEDIA_SCHEDULE_OVERDUE
         title:
           type: string
         body:
@@ -19513,6 +19521,12 @@ components:
           type: string
           format: date-time
           description: The scheduled time; left out when not set
+        slaDueAt:
+          type: string
+          format: date-time
+          description: >-
+            The SLA deadline set when payment confirmation auto-scheduled the request;
+            left out when not set
         description:
           type: string
           description: Left out when not set
