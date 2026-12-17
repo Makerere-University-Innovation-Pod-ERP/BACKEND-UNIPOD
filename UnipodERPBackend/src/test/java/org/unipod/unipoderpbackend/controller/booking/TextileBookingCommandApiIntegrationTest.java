@@ -15,6 +15,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +56,7 @@ class TextileBookingCommandApiIntegrationTest {
 
     private UUID workshop;
     private UUID textile;
+    private final AtomicInteger slot = new AtomicInteger();
 
     @BeforeEach
     void seed() {
@@ -284,7 +286,8 @@ class TextileBookingCommandApiIntegrationTest {
     // ----- helpers
 
     private UUID booking(String stored, String kind, Integer capacity) {
-        UUID id = OperationsTestData.booking(jdbcTemplate, workshop, STARTS, STARTS.plusSeconds(10_800), stored,
+        Instant starts = STARTS.plusSeconds(slot.getAndIncrement() * 86_400L);
+        UUID id = OperationsTestData.booking(jdbcTemplate, workshop, starts, starts.plusSeconds(10_800), stored,
                 capacity == null ? 1 : capacity, "Class");
         OperationsTestData.bookingDetail(jdbcTemplate, id, "TEXTILE", kind, "faith@test.local", null, null, capacity);
         return id;

@@ -41,12 +41,12 @@ class BookingConflictExclusionTest {
                 """.formatted(facility, START, END);
 
         // First booking succeeds
-        mockMvc.perform(post("/api/me/bookings").with(as("SUBMITTER"))
+        mockMvc.perform(post("/me/bookings").with(as("SUBMITTER"))
                         .contentType(MediaType.APPLICATION_JSON).content(bookingJson))
                 .andExpect(status().isCreated());
 
         // Overlapping second booking → 409 conflict
-        mockMvc.perform(post("/api/me/bookings").with(as("SUBMITTER"))
+        mockMvc.perform(post("/me/bookings").with(as("SUBMITTER"))
                         .contentType(MediaType.APPLICATION_JSON).content(bookingJson))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail")
@@ -70,11 +70,11 @@ class BookingConflictExclusionTest {
                  "attendees":2,"operator":"podcaster@example.test","requestType":"FACILITY"}
                 """.formatted(facility, laterStart, laterEnd);
 
-        mockMvc.perform(post("/api/me/bookings").with(as("SUBMITTER"))
+        mockMvc.perform(post("/me/bookings").with(as("SUBMITTER"))
                         .contentType(MediaType.APPLICATION_JSON).content(firstJson))
                 .andExpect(status().isCreated());
 
-        mockMvc.perform(post("/api/me/bookings").with(as("SUBMITTER"))
+        mockMvc.perform(post("/me/bookings").with(as("SUBMITTER"))
                         .contentType(MediaType.APPLICATION_JSON).content(secondJson))
                 .andExpect(status().isCreated());
     }

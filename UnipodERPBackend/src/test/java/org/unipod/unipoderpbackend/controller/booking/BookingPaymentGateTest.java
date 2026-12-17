@@ -54,13 +54,13 @@ class BookingPaymentGateTest {
                  "attendees":2,"operator":"%s","requestType":"FACILITY"}
                 """.formatted(facility, START, END, requesterEmail);
 
-        String bookingId = mockMvc.perform(post("/api/me/bookings").with(user(requesterEmail).roles("ADMINISTRATOR"))
+        String bookingId = mockMvc.perform(post("/me/bookings").with(user(requesterEmail).roles("SUBMITTER"))
                         .contentType(MediaType.APPLICATION_JSON).content(bookingJson))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
 
         // Approve without a paid invoice → 409 PAYMENT_REQUIRED
-        mockMvc.perform(post("/api/bookings/{id}/approve", extractId(bookingId)).with(user(requesterEmail).roles("ADMINISTRATOR")))
+        mockMvc.perform(post("/bookings/{id}/approve", extractId(bookingId)).with(user(requesterEmail).roles("ADMINISTRATOR")))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PAYMENT_REQUIRED"));
     }

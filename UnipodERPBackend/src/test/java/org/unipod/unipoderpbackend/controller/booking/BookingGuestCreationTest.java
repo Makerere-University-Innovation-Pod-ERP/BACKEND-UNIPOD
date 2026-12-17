@@ -45,7 +45,7 @@ class BookingGuestCreationTest {
                  "guestIds":["%s","%s"]}
                 """.formatted(facility, START, END, guest1, guest2);
 
-        mockMvc.perform(post("/api/me/bookings").with(as("SUBMITTER"))
+        mockMvc.perform(post("/me/bookings").with(as("SUBMITTER"))
                         .contentType(MediaType.APPLICATION_JSON).content(bookingJson))
                 .andExpect(status().isCreated());
 
@@ -70,7 +70,7 @@ class BookingGuestCreationTest {
                  "guestIds":["%s"]}
                 """.formatted(facility, START, END, nonExistent);
 
-        mockMvc.perform(post("/api/me/bookings").with(as("SUBMITTER"))
+        mockMvc.perform(post("/me/bookings").with(as("SUBMITTER"))
                         .contentType(MediaType.APPLICATION_JSON).content(bookingJson))
                 .andExpect(status().isUnprocessableContent());
 
