@@ -7,4 +7,4 @@ ALTER TABLE bookings
         facility_id WITH =,
         tstzrange(starts_at, ends_at) WITH &&
     )
-    WHERE (status IN (''PENDING'', ''APPROVED'', ''CHECKED_IN'', ''OUT''));
+    WHERE (status IN ('PENDING', 'APPROVED', 'CHECKED_IN', 'OUT'));
