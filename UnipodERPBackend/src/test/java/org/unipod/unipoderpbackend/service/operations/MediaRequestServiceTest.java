@@ -63,11 +63,12 @@ class MediaRequestServiceTest {
             mock(DepartmentOrderRepository.class),
             mock(NotificationService.class),
             mock(AuditTrail.class),
-            mock(ObjectMapper.class),
             Clock.fixed(NOW, ZoneOffset.UTC),
             priceListItems,
             priceList,
-            departments
+            departments,
+            mock(org.unipod.unipoderpbackend.service.media.ServiceRequestProgress.class),
+            mock(org.unipod.unipoderpbackend.service.media.MediaDeliveryPayload.class)
     );
 
     @Test
@@ -170,6 +171,8 @@ class MediaRequestServiceTest {
     private static MediaRequest deliveredRequest() {
         MediaRequest request = new MediaRequest(
                 REQUEST_ID, "MRQ-2026-000001", BRIEF_ID, null, "owner@example.org", "Media support", NOW);
+        request.moveTo(org.unipod.unipoderpbackend.model.media.MediaBoardStatus.SCHEDULED, "coordinator@example.org", NOW);
+        request.moveTo(org.unipod.unipoderpbackend.model.media.MediaBoardStatus.IN_PRODUCTION, "coordinator@example.org", NOW);
         request.deliver("{}", "coordinator@example.org", NOW);
         return request;
     }

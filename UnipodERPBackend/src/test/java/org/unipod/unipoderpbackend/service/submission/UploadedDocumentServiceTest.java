@@ -122,6 +122,60 @@ class UploadedDocumentServiceTest {
     }
 
     @Test
+    void submitterCanDownloadADocumentOnTheirOwnBrief() {
+        UUID submissionId = UUID.randomUUID();
+        UUID documentId = UUID.randomUUID();
+        Submission submission = ownedBrief(submissionId, "owner@example.test");
+        SubmissionDocument document = new SubmissionDocument(
+                documentId, submissionId, "Final cut", DocumentStatus.SUBMITTED,
+                "opaque-file", "reception@example.test", FIXED_TIME);
+        when(submissions.findById(submissionId)).thenReturn(Optional.of(submission));
+        when(documents.findByIdAndSubmissionId(documentId, submissionId)).thenReturn(Optional.of(document));
+        when(storage.download("opaque-file")).thenReturn(new ByteArrayInputStream(new byte[] {1, 2, 3}));
+
+        UploadedDocumentService.DownloadedDocument downloaded =
+                service.download(submissionId, documentId, "OWNER@Example.test");
+
+        assertEquals(documentId, downloaded.document().getId());
+    }
+
+    @Test
+    void submitterCannotDownloadADocumentOnSomeoneElsesBrief() {
+        UUID submissionId = UUID.randomUUID();
+        UUID documentId = UUID.randomUUID();
+        Submission submission = ownedBrief(submissionId, "owner@example.test");
+        when(submissions.findById(submissionId)).thenReturn(Optional.of(submission));
+        when(documents.findByIdAndSubmissionId(documentId, submissionId))
+                .thenReturn(Optional.of(new SubmissionDocument(
+                        documentId, submissionId, "Final cut", DocumentStatus.SUBMITTED,
+                        "opaque-file", "reception@example.test", FIXED_TIME)));
+
+        assertThrows(SubmissionNotFoundException.class,
+                () -> service.download(submissionId, documentId, "someone-else@example.test"));
+        verifyNoInteractions(storage);
+    }
+
+    @Test
+    void staffDownloadDoesNotNeedToOwnTheBrief() throws Exception {
+        UUID submissionId = UUID.randomUUID();
+        UUID documentId = UUID.randomUUID();
+        SubmissionDocument document = new SubmissionDocument(
+                documentId, submissionId, "Final cut", DocumentStatus.SUBMITTED,
+                "opaque-file", "reception@example.test", FIXED_TIME);
+        when(documents.findByIdAndSubmissionId(documentId, submissionId)).thenReturn(Optional.of(document));
+        when(storage.download("opaque-file")).thenReturn(new ByteArrayInputStream(new byte[] {1}));
+
+        assertEquals(documentId, service.download(submissionId, documentId).document().getId());
+        verifyNoInteractions(submissions);
+    }
+
+    private static Submission ownedBrief(UUID id, String owner) {
+        return new Submission(
+                id, SubmissionCategory.GENERAL, "Title", "Purpose", "Problem",
+                "reception@example.test", owner, null, null, null, null, FIXED_TIME);
+    }
+
+    @Test
     void deletesUploadedObjectsOnlyAfterTheTransactionCommits() {
         SubmissionDocument document = mock(SubmissionDocument.class);
         when(document.getFileReference()).thenReturn("opaque-object");

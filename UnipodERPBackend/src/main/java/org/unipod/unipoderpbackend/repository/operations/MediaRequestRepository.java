@@ -1,6 +1,7 @@
 package org.unipod.unipoderpbackend.repository.operations;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -24,11 +25,11 @@ public interface MediaRequestRepository extends JpaRepository<MediaRequest, UUID
         String getStudio();
     }
 
-    // Matches ix_media_requests_updated. The board has no column for cancelled requests (D-039).
+    // Matches ix_media_requests_updated. The board shows every status so closed requests stay
+    // visible read-only; cancelled requests used to be hidden (D-039).
     @Query("""
             select m as request, f.name as studio
             from MediaRequest m left join Facility f on f.id = m.studioId
-            where m.status <> 'CANCELLED'
             order by m.updatedAt desc, m.id asc
             """)
     List<BoardRow> findBoard();
@@ -59,4 +60,24 @@ public interface MediaRequestRepository extends JpaRepository<MediaRequest, UUID
     List<MediaRequest> findAllBySubmitterIdAndBriefIdOrderByUpdatedAtDesc(String submitterId, UUID briefId);
     List<MediaRequest> findAllBySubmitterIdAndBriefIdAndStatusOrderByUpdatedAtDesc(
             String submitterId, UUID briefId, String status);
+
+    @Query("""
+            select m.id from MediaRequest m
+            where m.status = 'SCHEDULED'
+              and m.scheduledAt is not null
+              and m.scheduledAt <= :now
+            order by m.scheduledAt asc, m.id asc
+            """)
+    List<UUID> findDueScheduledIds(@Param("now") Instant now);
+
+    @Query("""
+            select m.id from MediaRequest m
+            where m.status = 'SCHEDULED'
+              and m.scheduledAt is not null
+              and m.reminderSentAt is null
+              and m.scheduledAt > :now
+              and m.scheduledAt <= :until
+            order by m.scheduledAt asc, m.id asc
+            """)
+    List<UUID> findReminderDueIds(@Param("now") Instant now, @Param("until") Instant until);
 }

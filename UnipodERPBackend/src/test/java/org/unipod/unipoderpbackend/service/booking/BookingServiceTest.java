@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -19,13 +20,17 @@ import org.unipod.unipoderpbackend.model.booking.FacilityStatus;
 import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.model.notification.NotificationEvent;
 import org.unipod.unipoderpbackend.model.notification.NotificationType;
+import org.unipod.unipoderpbackend.repository.auth.ApiUserRepository;
+import org.unipod.unipoderpbackend.repository.booking.BookingParticipantRepository;
 import org.unipod.unipoderpbackend.repository.booking.BookingRepository;
 import org.unipod.unipoderpbackend.repository.booking.FacilityRepository;
+import org.unipod.unipoderpbackend.repository.finance.InvoiceRepository;
 import org.unipod.unipoderpbackend.repository.operations.DepartmentLookup;
 import org.unipod.unipoderpbackend.repository.operations.MachineBookingEligibilityRepository;
 import org.unipod.unipoderpbackend.repository.operations.TimetableBlockRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
 import org.unipod.unipoderpbackend.service.notification.NotificationService;
+import org.unipod.unipoderpbackend.service.submitter.SubmitterDirectoryService;
 
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -56,7 +61,12 @@ class BookingServiceTest {
             timetable,
             eligibilities,
             departments,
-            Clock.fixed(NOW, ZoneOffset.UTC)
+            Clock.fixed(NOW, ZoneOffset.UTC),
+            mock(BookingParticipantRepository.class),
+            mock(SubmitterDirectoryService.class),
+            mock(ApiUserRepository.class),
+            mock(InvoiceRepository.class),
+            new BookingPaymentConfig(Map.of())
     );
 
     @Test
@@ -171,6 +181,7 @@ class BookingServiceTest {
                 NOW.plusSeconds(60),
                 NOW.plusSeconds(3600),
                 1,
+                null,
                 null,
                 null,
                 null,

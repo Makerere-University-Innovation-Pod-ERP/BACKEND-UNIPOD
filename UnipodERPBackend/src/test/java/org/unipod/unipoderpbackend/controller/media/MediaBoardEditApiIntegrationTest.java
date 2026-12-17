@@ -105,11 +105,52 @@ class MediaBoardEditApiIntegrationTest {
                 "SELECT delivered_at, delivered_by, delivery_payload FROM media_requests WHERE id = ?", id);
         assertNotNull(row.get("delivered_at"));
         assertEquals(email, row.get("delivered_by"));
-        String payload = (String) row.get("delivery_payload");
-        assertNotNull(payload);
+        // delivery_payload is jsonb, so the driver hands back a PGobject rather than a String.
+        Object stored = row.get("delivery_payload");
+        assertNotNull(stored);
+        String payload = stored.toString();
         JsonNode delivery = ZodShape.parse(payload);
         assertEquals("https://example.com/audio.mp3", delivery.get("delivery_links").get(0).get("url").asString());
         assertEquals("Episode is ready", delivery.get("note_to_submitter").asString());
+    }
+
+    @Test
+    void deliveringFilesResolvesTheirMetadataAndDownloadUrl() throws Exception {
+        UUID linkedBrief = MediaBoardTestData.brief(jdbcTemplate, "owner@test.local", NOW);
+        UUID documentId = MediaBoardTestData.document(
+                jdbcTemplate, linkedBrief, "Final cut", UUID.randomUUID().toString(), NOW);
+        UUID id = MediaBoardTestData.requestForBrief(jdbcTemplate, linkedBrief, "IN_PRODUCTION", NOW);
+
+        mockMvc.perform(deliver(id, """
+                {"delivery_links":[],"file_ids":["%s"],"note_to_submitter":"Ready"}""".formatted(documentId), admin()))
+                .andExpect(status().isOk());
+
+        JsonNode view = ZodShape.parse(mockMvc.perform(get("/media/requests/{id}", id).with(admin()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        JsonNode file = view.get("deliveryPayload").get("files").get(0);
+        assertEquals(documentId.toString(), file.get("document_id").asString());
+        assertEquals("Final cut", file.get("name").asString());
+        assertEquals("Final cut.mp4", file.get("file_name").asString());
+        assertEquals("video/mp4", file.get("content_type").asString());
+        assertEquals(2048, file.get("size").asInt());
+        assertEquals("/submissions/" + linkedBrief + "/documents/" + documentId + "/file",
+                file.get("download_url").asString());
+    }
+
+    @Test
+    void deliveringAFileFromAnotherBriefIsRejectedAndLeavesTheRequestOpen() throws Exception {
+        UUID linkedBrief = MediaBoardTestData.brief(jdbcTemplate, "owner@test.local", NOW);
+        UUID foreignBrief = MediaBoardTestData.brief(jdbcTemplate, "owner@test.local", NOW);
+        UUID foreignDocument = MediaBoardTestData.document(
+                jdbcTemplate, foreignBrief, "Someone else's file", UUID.randomUUID().toString(), NOW);
+        UUID id = MediaBoardTestData.requestForBrief(jdbcTemplate, linkedBrief, "IN_PRODUCTION", NOW);
+
+        mockMvc.perform(deliver(id, """
+                {"delivery_links":[],"file_ids":["%s"]}""".formatted(foreignDocument), admin()))
+                .andExpect(status().isUnprocessableContent());
+
+        assertEquals("IN_PRODUCTION", jdbcTemplate.queryForObject(
+                "SELECT status FROM media_requests WHERE id = ?", String.class, id));
     }
 
     @Test
@@ -209,7 +250,7 @@ class MediaBoardEditApiIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"COMPLETED", "CANCELLED", "DONE"})
+    @CsvSource({"DONE", "ARCHIVED"})
     void aStatusTheBoardDoesNotKnowIsAMalformedBody(String value) throws Exception {
         UUID id = MediaBoardTestData.request(jdbcTemplate, "Open", "REQUESTED", NOW);
 
@@ -217,6 +258,23 @@ class MediaBoardEditApiIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"" + value + "\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("MALFORMED_BODY"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "COMPLETED, Use the complete action to close a delivered request.",
+            "CANCELLED, Use the cancel action to cancel a request."
+    })
+    void closedStatusesPointToTheirOwnActions(String target, String detail) throws Exception {
+        UUID id = MediaBoardTestData.request(jdbcTemplate, "Open", "REQUESTED", NOW);
+
+        mockMvc.perform(moveTo(id, target, admin()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value(detail));
+
+        assertEquals("REQUESTED", jdbcTemplate.queryForObject(
+                "SELECT status FROM media_requests WHERE id = ?", String.class, id));
+        assertEquals(0, AuditTestSupport.lines(entityManager, jdbcTemplate, id).size());
     }
 
     @Test

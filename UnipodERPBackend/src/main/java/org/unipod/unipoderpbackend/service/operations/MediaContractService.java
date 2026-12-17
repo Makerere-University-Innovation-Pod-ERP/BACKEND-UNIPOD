@@ -5,57 +5,85 @@ import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.io.InputStream;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.unipod.unipoderpbackend.dto.finance.CreateInvoiceRequest;
+import org.unipod.unipoderpbackend.dto.operations.MediaContractDocumentResponse;
 import org.unipod.unipoderpbackend.dto.operations.MediaContractRequest;
 import org.unipod.unipoderpbackend.dto.operations.MediaContractStatusRequest;
 import org.unipod.unipoderpbackend.dto.operations.UpdateMediaContractRequest;
 import org.unipod.unipoderpbackend.exception.operations.InvalidOperationsRequestException;
+import org.unipod.unipoderpbackend.exception.operations.OperationsConflictException;
 import org.unipod.unipoderpbackend.exception.operations.OperationsNotFoundException;
+import org.unipod.unipoderpbackend.exception.operations.SignedContractDocumentRequiredException;
+import org.unipod.unipoderpbackend.exception.storage.DocumentStorageException;
 import org.unipod.unipoderpbackend.model.finance.InvoiceSourceType;
 import org.unipod.unipoderpbackend.model.operations.MediaContract;
+import org.unipod.unipoderpbackend.model.operations.MediaContractDocument;
 import org.unipod.unipoderpbackend.model.operations.MediaContractStatus;
+import org.unipod.unipoderpbackend.repository.operations.MediaContractDocumentRepository;
 import org.unipod.unipoderpbackend.repository.operations.MediaContractRepository;
-import org.unipod.unipoderpbackend.repository.submission.SubmissionDocumentRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
 import org.unipod.unipoderpbackend.service.finance.InvoiceService;
+import org.unipod.unipoderpbackend.service.storage.DocumentStorage;
 
 @Service
 public class MediaContractService {
     private static final Logger log = LoggerFactory.getLogger(MediaContractService.class);
+    private static final String DEFAULT_CONTENT_TYPE = "application/octet-stream";
+    private static final Set<String> ALLOWED_CONTENT_TYPES = Set.of(
+            "application/pdf",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "image/jpeg",
+            "image/png"
+    );
+    private static final Set<String> ALLOWED_EXTENSIONS = Set.of("pdf", "doc", "docx", "jpg", "jpeg", "png");
 
     private final MediaContractRepository contracts;
-    private final SubmissionDocumentRepository documents;
+    private final MediaContractDocumentRepository contractDocuments;
     private final InvoiceService invoices;
     private final AuditTrail auditTrail;
+    private final DocumentStorage storage;
     private final ObjectMapper mapper;
     private final Clock clock;
-    public MediaContractService(MediaContractRepository contracts, SubmissionDocumentRepository documents,
-                                InvoiceService invoices, AuditTrail auditTrail, ObjectMapper mapper, Clock clock) {
-        this.contracts = contracts; this.documents = documents; this.invoices = invoices;
-        this.auditTrail = auditTrail; this.mapper = mapper; this.clock = clock;
+    private final long maxFileSize;
+    public MediaContractService(MediaContractRepository contracts, MediaContractDocumentRepository contractDocuments,
+                                InvoiceService invoices, AuditTrail auditTrail, DocumentStorage storage,
+                                ObjectMapper mapper, Clock clock,
+                                @Value("${storage.s3.max-file-size}") long maxFileSize) {
+        if (maxFileSize <= 0) {
+            throw new IllegalStateException("The storage file size limit must be greater than zero.");
+        }
+        this.contracts = contracts; this.contractDocuments = contractDocuments; this.invoices = invoices;
+        this.auditTrail = auditTrail; this.storage = storage; this.mapper = mapper; this.clock = clock;
+        this.maxFileSize = maxFileSize;
     }
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> list() {
-        return contracts.findAllByOrderByEventDateDescCreatedAtDesc().stream().map(this::toResponse).toList();
+        return contracts.findAllByOrderByEventDateDescCreatedAtDesc().stream()
+                .map(contract -> toResponse(contract, false)).toList();
     }
 
     @Transactional(readOnly = true)
     public Map<String, Object> get(UUID id) {
-        return toResponse(require(id));
+        return toResponse(require(id), true);
     }
 
     @Transactional
     public Map<String, Object> create(MediaContractRequest request, String actor) {
-        if (request.signed_contract_doc_id() != null
-                && !documents.existsById(request.signed_contract_doc_id())) {
-            throw new OperationsNotFoundException("Signed contract document not found.");
+        if (request.signed_contract_doc_id() != null) {
+            throw new InvalidOperationsRequestException(
+                    "A signed contract document can only be attached by signing a draft contract.");
         }
         Instant now = clock.instant();
         long seq = contracts.nextCodeSeq();
@@ -66,7 +94,7 @@ public class MediaContractService {
         MediaContract c = new MediaContract(UUID.randomUUID(), code, request.client().trim(), request.event_name().trim(),
                 request.event_date(), clean(request.venue()), request.agreed_price(),
                 request.currency(), milestones,
-                request.signed_contract_doc_id(), staff, actor, now);
+                null, staff, actor, now);
         contracts.saveAndFlush(c);
         if (Boolean.TRUE.equals(request.generate_invoices())) {
             if (!"UGX".equalsIgnoreCase(c.getCurrency())) {
@@ -80,15 +108,19 @@ public class MediaContractService {
         }
         auditTrail.record(actor, "media_contract.created", "media_contract", c.getId(), null,
                 AuditTrail.details("code", code, "client", c.getClient()));
-        return toResponse(c);
+        return toResponse(c, true);
     }
 
     @Transactional
     public Map<String, Object> update(UUID id, UpdateMediaContractRequest request, String actor) {
         MediaContract contract = require(id);
-        if (request.signed_contract_doc_id() != null
-                && !documents.existsById(request.signed_contract_doc_id())) {
-            throw new OperationsNotFoundException("Signed contract document not found.");
+        if (request.signed_contract_doc_id() != null) {
+            MediaContractDocument document = contractDocuments.findById(request.signed_contract_doc_id())
+                    .orElseThrow(() -> new OperationsNotFoundException("Signed contract document not found."));
+            if (!document.getContractId().equals(contract.getId())) {
+                throw new InvalidOperationsRequestException(
+                        "The signed contract document does not belong to this contract.");
+            }
         }
         String previousClient = contract.getClient();
         String previousEvent = contract.getEventName();
@@ -104,7 +136,7 @@ public class MediaContractService {
         auditTrail.record(actor, "media_contract.updated", "media_contract", contract.getId(),
                 AuditTrail.details("client", previousClient, "eventName", previousEvent),
                 AuditTrail.details("client", contract.getClient(), "eventName", contract.getEventName()));
-        return toResponse(contract);
+        return toResponse(contract, true);
     }
 
     @Transactional
@@ -121,19 +153,76 @@ public class MediaContractService {
 
     @Transactional
     public Map<String, Object> transition(UUID id, MediaContractStatusRequest request, String actor) {
-        MediaContract contract = require(id);
-        if (request.signedContractDocId() != null
-                && !documents.existsById(request.signedContractDocId())) {
-            throw new OperationsNotFoundException("Signed contract document not found.");
+        MediaContract contract = contracts.findByIdForUpdate(id)
+                .orElseThrow(() -> new OperationsNotFoundException("Media contract not found."));
+        UUID requestedDocumentId = request.signedContractDocId();
+        if (request.status() == MediaContractStatus.SIGNED) {
+            UUID documentId = requestedDocumentId == null ? contract.getSignedContractDocId() : requestedDocumentId;
+            if (documentId == null) {
+                throw new SignedContractDocumentRequiredException();
+            }
+            MediaContractDocument document = contractDocuments.findByIdForUpdate(documentId)
+                    .orElseThrow(() -> new OperationsNotFoundException("Signed contract document not found."));
+            if (!document.getContractId().equals(contract.getId())) {
+                throw new InvalidOperationsRequestException(
+                        "The signed contract document does not belong to this contract.");
+            }
         }
         String previous = contract.getStatus();
         Instant now = clock.instant();
-        contract.transitionTo(request.status(), request.signedContractDocId(), now);
+        contract.transitionTo(request.status(), requestedDocumentId, actor, now);
         contracts.saveAndFlush(contract);
         auditTrail.record(actor, "media_contract.status_changed", "media_contract", contract.getId(),
                 AuditTrail.details("status", previous),
                 AuditTrail.details("status", contract.getStatus()));
-        return toResponse(contract);
+        return toResponse(contract, true);
+    }
+
+    @Transactional
+    public MediaContractDocumentResponse uploadSignedContract(UUID id, String name, MultipartFile file, String actor) {
+        String contentType = requireAllowedContentType(file);
+        String reference;
+        try {
+            reference = storage.upload(file);
+        } catch (IOException exception) {
+            throw new DocumentStorageException(exception);
+        }
+        try {
+            MediaContract contract = contracts.findByIdForUpdate(id)
+                    .orElseThrow(() -> new OperationsNotFoundException("Media contract not found."));
+            if (!"DRAFT".equals(contract.getStatus())) {
+                throw new OperationsConflictException(
+                        "CONTRACT_NOT_DRAFT", "Only a draft media contract can be signed.");
+            }
+            Instant now = clock.instant();
+            String documentName = cleanName(name, contract);
+            MediaContractDocument document = new MediaContractDocument(
+                    UUID.randomUUID(), contract.getId(), documentName,
+                    safeFilename(file.getOriginalFilename(), documentName), contentType, file.getSize(),
+                    reference, actor, now);
+            contractDocuments.saveAndFlush(document);
+            contract.transitionTo(MediaContractStatus.SIGNED, document.getId(), actor, now);
+            contracts.saveAndFlush(contract);
+            auditTrail.record(actor, "media_contract.signed", "media_contract", contract.getId(),
+                    AuditTrail.details("status", "DRAFT"),
+                    AuditTrail.details("status", contract.getStatus(), "documentId", document.getId()));
+            return toDocumentResponse(contract.getId(), document);
+        } catch (RuntimeException exception) {
+            deleteAfterFailure(reference, exception);
+            throw exception;
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public DownloadedContractDocument downloadSignedContract(UUID id) {
+        MediaContract contract = require(id);
+        UUID documentId = contract.getSignedContractDocId();
+        if (documentId == null) {
+            throw new OperationsNotFoundException("No signed contract document is attached.");
+        }
+        MediaContractDocument document = contractDocuments.findById(documentId)
+                .orElseThrow(() -> new OperationsNotFoundException("Signed contract document not found."));
+        return new DownloadedContractDocument(document, storage.download(document.getStorageKey()));
     }
 
     private MediaContract require(UUID id) {
@@ -177,17 +266,118 @@ public class MediaContractService {
         c.setInvoiceIds(writeJson(ids), clock.instant());
     }
 
-    private Map<String, Object> toResponse(MediaContract c) {
+    private Map<String, Object> toResponse(MediaContract c, boolean includeDocument) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", c.getId()); m.put("code", c.getCode()); m.put("client", c.getClient());
         m.put("eventName", c.getEventName()); m.put("eventDate", c.getEventDate()); m.put("venue", c.getVenue());
         m.put("agreedPrice", c.getAgreedPrice()); m.put("currency", c.getCurrency());
         m.put("milestonePaymentDates", readJson(c.getMilestonePaymentDates()));
-        m.put("signedContractDocId", c.getSignedContractDocId()); m.put("assignedStaff", readJson(c.getAssignedStaff()));
+        m.put("signedContractDocId", c.getSignedContractDocId());
+        m.put("signedBy", c.getSignedBy());
+        m.put("signedAt", c.getSignedAt());
+        if (includeDocument) {
+            m.put("signedContractDocument", documentMetadata(c));
+        }
+        m.put("assignedStaff", readJson(c.getAssignedStaff()));
         m.put("status", c.getStatus()); m.put("invoiceIds", readJson(c.getInvoiceIds()));
         m.put("createdBy", c.getCreatedBy()); m.put("createdAt", c.getCreatedAt()); m.put("updatedAt", c.getUpdatedAt());
         return m;
     }
+
+    private MediaContractDocumentResponse documentMetadata(MediaContract contract) {
+        UUID documentId = contract.getSignedContractDocId();
+        if (documentId == null) {
+            return null;
+        }
+        return contractDocuments.findById(documentId)
+                .map(document -> toDocumentResponse(contract.getId(), document))
+                .orElse(null);
+    }
+
+    private MediaContractDocumentResponse toDocumentResponse(UUID contractId, MediaContractDocument document) {
+        return new MediaContractDocumentResponse(
+                document.getId(),
+                contractId,
+                document.getName(),
+                document.getOriginalFilename(),
+                document.getContentType(),
+                document.getFileSize(),
+                document.getUploadedAt(),
+                document.getUploadedBy(),
+                "/api/media/contracts/" + contractId + "/document/file"
+        );
+    }
+
+    private String cleanName(String name, MediaContract contract) {
+        String documentName = name == null ? "" : name.trim();
+        if (documentName.length() > 255) {
+            throw new InvalidOperationsRequestException("The document name must be at most 255 characters.");
+        }
+        return documentName.isEmpty() ? "Signed contract " + contract.getCode() : documentName;
+    }
+
+    private String requireAllowedContentType(MultipartFile file) {
+        if (file == null || file.isEmpty() || file.getSize() > maxFileSize) {
+            throw new InvalidOperationsRequestException("The uploaded file is empty or exceeds the allowed size.");
+        }
+        String contentType = file.getContentType();
+        if (contentType == null || contentType.isBlank()) {
+            if (hasAllowedExtension(file.getOriginalFilename())) {
+                return DEFAULT_CONTENT_TYPE;
+            }
+            throw unsupportedFileType();
+        }
+        String normalized = contentType.trim().toLowerCase(Locale.ROOT);
+        int parameters = normalized.indexOf(';');
+        if (parameters >= 0) {
+            normalized = normalized.substring(0, parameters).trim();
+        }
+        if (ALLOWED_CONTENT_TYPES.contains(normalized)) {
+            return normalized;
+        }
+        if (DEFAULT_CONTENT_TYPE.equals(normalized) && hasAllowedExtension(file.getOriginalFilename())) {
+            return normalized;
+        }
+        throw unsupportedFileType();
+    }
+
+    private static InvalidOperationsRequestException unsupportedFileType() {
+        return new InvalidOperationsRequestException(
+                "The uploaded file type is not supported. Upload a PDF, Word document, JPG or PNG.");
+    }
+
+    private static boolean hasAllowedExtension(String filename) {
+        if (filename == null) {
+            return false;
+        }
+        int dot = filename.lastIndexOf('.');
+        if (dot < 0 || dot == filename.length() - 1) {
+            return false;
+        }
+        return ALLOWED_EXTENSIONS.contains(filename.substring(dot + 1).trim().toLowerCase(Locale.ROOT));
+    }
+
+    private static String safeFilename(String originalFilename, String fallback) {
+        String filename = originalFilename == null ? "" : originalFilename;
+        int separator = Math.max(filename.lastIndexOf('/'), filename.lastIndexOf('\\'));
+        if (separator >= 0) {
+            filename = filename.substring(separator + 1);
+        }
+        filename = filename.replaceAll("[\\p{Cntrl}]+", " ").trim();
+        if (filename.isEmpty()) {
+            return fallback;
+        }
+        return filename.length() <= 255 ? filename : filename.substring(0, 255);
+    }
+
+    private void deleteAfterFailure(String reference, RuntimeException originalException) {
+        try {
+            storage.delete(reference);
+        } catch (RuntimeException cleanupException) {
+            originalException.addSuppressed(cleanupException);
+        }
+    }
+
     private String writeJson(Object n) {
         try { return n instanceof String s ? s : mapper.writeValueAsString(n); }
         catch (JacksonException exception) {
@@ -197,4 +387,6 @@ public class MediaContractService {
     }
     private Object readJson(String s) { if (s==null||s.isBlank()) return List.of(); try { return mapper.readTree(s); } catch (Exception e) { return s; } }
     private static String clean(String v){ if(v==null) return null; String t=v.trim(); return t.isEmpty()?null:t; }
+
+    public record DownloadedContractDocument(MediaContractDocument document, InputStream content) {}
 }

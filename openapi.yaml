@@ -4399,8 +4399,11 @@ paths:
       - ADMINISTRATOR
       - INNOVATION_COORDINATOR
       - RECEPTIONIST
+      - SUBMITTER
       summary: Download a case document
-      description: The response is always an attachment with an octet-stream content type and nosniff protection.
+      description: 'The response is always an attachment with an octet-stream content type and nosniff protection.
+        Staff roles can download any document. A `SUBMITTER` can only download documents on their own brief; other briefs
+        return `404`.'
       parameters:
       - $ref: '#/components/parameters/SubmissionId'
       - name: documentId
@@ -9365,11 +9368,9 @@ paths:
       - FINANCE_OFFICER
       - OBSERVER
       summary: Media board data
-      description: 'The media screen''s four counts and the cards they count. The counts are computed from the same list, so a
-
-        column''s count always equals its cards. A request closed after delivery (stored `COMPLETED`) is counted and
-
-        listed as `DELIVERED`; a cancelled request is left out.
+      description: 'The media screen''s four column counts and every media request. The counts are computed from the
+        same list, so a column''s count always equals its cards. The list also carries requests stored as `COMPLETED`
+        or `CANCELLED` so they stay visible read-only, but they have no active column and are not counted.
 
         '
       responses:
@@ -9401,7 +9402,9 @@ paths:
       - FINANCE_OFFICER
       - OBSERVER
       summary: Media board cards
-      description: 'Every open media request, newest activity first, in the shape of the frontend''s `mediaRequestSchema`.
+      description: 'Every media request, newest activity first, in the shape of the frontend''s `mediaRequestSchema`.
+
+        Completed and cancelled requests are included and stay visible read-only.
 
         `studio` is the studio facility''s name or `null`. `assignee` is an empty string when nobody is assigned.
 
@@ -9470,13 +9473,15 @@ paths:
       - DEPARTMENT_COORDINATOR
       - MULTIMEDIA_OFFICER
       summary: Move a media request forward
-      description: 'Moves the card one step: REQUESTED to SCHEDULED to IN_PRODUCTION to DELIVERED. A skip, a repeat, a move
+      description: 'Moves the card one step: REQUESTED to SCHEDULED to IN_PRODUCTION. A skip, a repeat, a move
 
-        back, a move out of DELIVERED or a move of a cancelled request is `409`. `COMPLETED` and `CANCELLED` are
+        back, a move out of DELIVERED or a move of a completed or cancelled request is `409`. `DELIVERED` is not
 
-        not accepted values (`400`). Delivering stamps the delivery time and tells the submitter. A coordinator
+        accepted here; use the deliver endpoint so delivery links/files/note are recorded. `COMPLETED` and
 
-        must belong to the Multimedia department.
+        `CANCELLED` are not accepted here either (`409`); use the complete or cancel actions instead. A
+
+        coordinator must belong to the Multimedia department.
 
         '
       parameters:
@@ -9512,6 +9517,91 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /operations/media/requests/{id}/deliver:
+    post:
+      tags:
+      - Media
+      operationId: deliverMediaBoardRequest
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: Deliver a media board request
+      description: 'Delivers an IN_PRODUCTION media request with structured delivery links, file references, and/or a
+        submitter note. File ids must name uploaded documents on the request''s linked brief and are resolved into the
+        stored payload''s `files` entries with download URLs. Stores the delivery payload, stamps delivery time/actor,
+        moves a linked submission to in progress (delivery never completes it), and notifies the submitter when their
+        identity is an email address. At least one link, file, or non-blank note is required. A delivered, completed or
+        cancelled request is `409`. A coordinator must belong to the Multimedia department.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The media request id
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MediaDeliverRequest'
+      responses:
+        '200':
+          description: The delivered board card
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaBoardRequest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /operations/media/requests/{id}/complete:
+    post:
+      tags:
+      - Media
+      operationId: completeMediaBoardRequest
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: Complete a delivered media board request
+      description: 'Marks a DELIVERED media request as COMPLETED. The request must already be delivered. This is the one
+        point where a linked submission is completed, and only when no request on its brief is still open; otherwise
+        the submission stays in progress. A coordinator must belong to the Multimedia department.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The media request id
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The completed board card
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaBoardRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /operations/media/requests/{id}/details:
     patch:
       tags:
@@ -9574,11 +9664,11 @@ paths:
       - DEPARTMENT_COORDINATOR
       - MULTIMEDIA_OFFICER
       summary: Cancel a media request
-      description: 'A request is never physically removed: its status becomes CANCELLED and it leaves the board. A
-        delivered or completed request cannot be cancelled (409). A quoted request cannot be cancelled while its
-        invoice exists (409); settle or credit the invoice first. Cancelling an already cancelled request is a no-op.
-        Recorded in the audit log as `media_request.cancelled`. A department coordinator must belong to the Multimedia
-        department.
+      description: 'A request is never physically removed: its status becomes CANCELLED and it stays on the board
+        read-only. A delivered or completed request cannot be cancelled (409). A quoted request cannot be cancelled
+        while its invoice exists (409); settle or credit the invoice first. Cancelling an already cancelled request is
+        a no-op. Recorded in the audit log as `media_request.cancelled`. A department coordinator must belong to the
+        Multimedia department.
         '
       parameters:
       - name: id
@@ -11306,6 +11396,118 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /media/contracts/{id}/document:
+    post:
+      tags:
+      - Media
+      operationId: uploadMediaContractDocument
+      x-required-roles:
+      - ADMINISTRATOR
+      - INNOVATION_COORDINATOR
+      - DEPARTMENT_COORDINATOR
+      - SECTOR_OFFICER
+      - MULTIMEDIA_OFFICER
+      summary: Upload the signed contract and sign the contract
+      description: 'Uploads the signed contract document and moves a DRAFT contract to SIGNED in one step.
+        Only a DRAFT contract can be signed (409). The authenticated user is recorded as the signer together
+        with the signing time. Accepted types are PDF, Word, JPG and PNG; the file must not be empty and must
+        fit the configured storage limit (413 when the server rejects it, 422 when it is an unsupported or
+        empty document). Recorded in the audit log as `media_contract.signed`.'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The contract id
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - file
+              properties:
+                file:
+                  type: string
+                  format: binary
+                name:
+                  type: string
+                  maxLength: 255
+                  description: Optional display name; defaults to `Signed contract <code>`.
+      responses:
+        '201':
+          description: The stored signed contract document
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MediaContractDocument'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '413':
+          description: The uploaded file exceeds the configured size limit
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /media/contracts/{id}/document/file:
+    get:
+      tags:
+      - Media
+      operationId: downloadMediaContractDocument
+      x-required-roles:
+      - ADMINISTRATOR
+      - INNOVATION_COORDINATOR
+      - DEPARTMENT_COORDINATOR
+      - SECTOR_OFFICER
+      - FINANCE_OFFICER
+      - MULTIMEDIA_OFFICER
+      summary: Download the signed contract document
+      description: 'Streams the signed contract document as an attachment with an octet-stream content type
+        and nosniff protection. A contract without a signed document has no downloadable file (404).'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The contract id
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The signed contract document bytes
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+            X-Content-Type-Options:
+              schema:
+                type: string
+                enum:
+                - nosniff
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /media/requests:
     get:
       tags:
@@ -11503,11 +11705,15 @@ paths:
       - SECTOR_OFFICER
       - MULTIMEDIA_OFFICER
       summary: Deliver a media request
-      description: 'Records `delivery_links`, `file_ids` and a note, stamps the request `DELIVERED`, and notifies
+      description: 'Records `delivery_links`, `file_ids` and a note, stamps the request `DELIVERED`, moves a linked
 
-        the submitter when their identity is an email address. The response also includes the linked
+        submission to in progress (delivery never completes it), and notifies the submitter when their identity is
 
-        submission''s `briefStatus` and an updated `boardCard` with the card status.
+        an email address. File ids must name uploaded documents on the request''s linked brief and are resolved into
+
+        the stored payload''s `files` entries with download URLs. A delivered, completed or cancelled request is `409`.
+
+        The response also includes the linked submission''s `briefStatus` and an updated `boardCard` with the card status.
 
         '
       parameters:
@@ -19268,11 +19474,17 @@ components:
       - REJECTED
     MediaBoardStatus:
       type: string
+      description: >-
+        The status stored on a media request. Cards report all six values; the board's
+        status endpoint only moves a request through the four open stages and rejects
+        DELIVERED, COMPLETED and CANCELLED with the action to use instead.
       enum:
       - REQUESTED
       - SCHEDULED
       - IN_PRODUCTION
       - DELIVERED
+      - COMPLETED
+      - CANCELLED
     MediaBoardRequest:
       type: object
       required:
@@ -19341,9 +19553,10 @@ components:
         deliveredCount:
           type: integer
           format: int64
-          description: Includes requests closed after delivery
+          description: Requests still in the Delivered column; completed and cancelled requests appear in the list but have no active column
         requests:
           type: array
+          description: Every media request, including completed and cancelled requests which are read-only
           items:
             $ref: '#/components/schemas/MediaBoardRequest'
     UpdateMediaStatusRequest:
@@ -20885,6 +21098,21 @@ components:
           - string
           - 'null'
           format: uuid
+        signedBy:
+          type:
+          - string
+          - 'null'
+          description: The authenticated user who signed the contract.
+        signedAt:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        signedContractDocument:
+          oneOf:
+          - $ref: '#/components/schemas/MediaContractDocument'
+          - type: 'null'
+          description: Present on the single-contract response; list responses omit it.
         assignedStaff:
           type: array
           items:
@@ -21025,6 +21253,49 @@ components:
           type: string
           format: uuid
           description: May be supplied only when moving to SIGNED.
+    MediaContractDocument:
+      type: object
+      required:
+      - id
+      - contractId
+      - name
+      - originalFilename
+      - contentType
+      - fileSize
+      - uploadedAt
+      - uploadedBy
+      - downloadUrl
+      properties:
+        id:
+          type: string
+          format: uuid
+        contractId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          description: Display name, defaults to `Signed contract <code>`.
+        originalFilename:
+          type:
+          - string
+          - 'null'
+        contentType:
+          type:
+          - string
+          - 'null'
+        fileSize:
+          type:
+          - integer
+          - 'null'
+          format: int64
+        uploadedAt:
+          type: string
+          format: date-time
+        uploadedBy:
+          type: string
+        downloadUrl:
+          type: string
+          description: Relative URL of the attachment stream.
     MediaRequestStatus:
       type: string
       description: New requests begin in REQUESTED; board operations may advance them through delivery.
@@ -21049,11 +21320,17 @@ components:
           - 'null'
     MediaDeliveryPayload:
       type: object
+      description: The delivery record stamped on a media request. `files` is resolved from `file_ids`; deliveries stored before resolution are enriched on read.
       properties:
         delivery_links:
           type: array
           items:
-            type: string
+            $ref: '#/components/schemas/MediaDeliveryLink'
+        files:
+          type: array
+          description: Uploaded documents on the request's brief that were delivered to the submitter.
+          items:
+            $ref: '#/components/schemas/MediaDeliveredFile'
         file_ids:
           type: array
           items:
@@ -21061,6 +21338,37 @@ components:
             format: uuid
         note_to_submitter:
           type: string
+          nullable: true
+    MediaDeliveredFile:
+      type: object
+      required:
+      - document_id
+      - name
+      - download_url
+      properties:
+        document_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        file_name:
+          type: string
+          nullable: true
+        document_type:
+          type: string
+        content_type:
+          type: string
+          nullable: true
+        size:
+          type: integer
+          format: int64
+          nullable: true
+        version:
+          type: integer
+          format: int64
+        download_url:
+          type: string
+          description: Authenticated download path, `/submissions/{briefId}/documents/{documentId}/file`.
     MediaRequest:
       type: object
       required:
@@ -21278,21 +21586,47 @@ components:
           enum:
           - AWAITING_PROOF
           - FREE
+    MediaDeliveryLink:
+      type: object
+      additionalProperties: false
+      required:
+      - url
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          description: Display name for the delivered file or link.
+        url:
+          type: string
+          maxLength: 2048
+          description: Public or shared delivery URL (http/https).
+        type:
+          type: string
+          maxLength: 100
+          description: Optional media/type hint (for example video, image, document).
+        size:
+          type: integer
+          minimum: 0
+          description: Optional file size in bytes.
     MediaDeliverRequest:
       type: object
       additionalProperties: false
+      description: 'At least one delivery link, one file reference, or a non-blank note is required. Each `file_ids` entry must be a stored document on the request''s linked brief; the delivery record resolves them into `files` with metadata and download URLs.'
       properties:
         delivery_links:
           type: array
+          maxItems: 50
           items:
-            type: string
+            $ref: '#/components/schemas/MediaDeliveryLink'
         file_ids:
           type: array
+          maxItems: 50
           items:
             type: string
             format: uuid
         note_to_submitter:
           type: string
+          maxLength: 2000
     BulkAttendancePassRequest:
       type: object
       additionalProperties: false
