@@ -38,6 +38,7 @@ import org.unipod.unipoderpbackend.model.finance.Invoice;
 import org.unipod.unipoderpbackend.model.finance.InvoicePaymentProof;
 import org.unipod.unipoderpbackend.model.finance.InvoiceReceipt;
 import org.unipod.unipoderpbackend.model.finance.InvoiceStatus;
+import org.unipod.unipoderpbackend.model.finance.InvoicePaymentConfirmedEvent;
 import org.unipod.unipoderpbackend.model.finance.InvoicePaymentVerifiedEvent;
 import org.unipod.unipoderpbackend.model.notification.NotificationEvent;
 import org.unipod.unipoderpbackend.model.notification.NotificationType;
@@ -243,6 +244,8 @@ public class InvoiceService {
         invoices.saveAndFlush(invoice);
         events.publishEvent(new InvoicePaymentVerifiedEvent(
                 invoice.getId(), invoice.getSourceType(), invoice.getSourceId()));
+        events.publishEvent(new InvoicePaymentConfirmedEvent(
+                invoice.getId(), invoice.getSourceType(), invoice.getSourceId()));
         notifyCustomer(invoice, NotificationType.PAYMENT_CONFIRMED,
                 "Payment confirmed for " + invoice.getNumber(),
                 "Your payment of UGX " + invoice.getAmount() + " has been confirmed.");
@@ -296,6 +299,8 @@ public class InvoiceService {
         receipts.saveAndFlush(receipt);
         invoice.receipted(now);
         invoices.saveAndFlush(invoice);
+        events.publishEvent(new InvoicePaymentConfirmedEvent(
+                invoice.getId(), invoice.getSourceType(), invoice.getSourceId()));
         notifyCustomer(invoice, NotificationType.PAYMENT_CONFIRMED,
                 "Receipt issued for " + invoice.getNumber(),
                 "Receipt " + receipt.getReceiptNumber() + " has been issued for UGX " + invoice.getAmount() + ".");

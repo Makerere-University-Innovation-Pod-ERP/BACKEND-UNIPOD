@@ -7,6 +7,7 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -29,7 +30,7 @@ class MediaBoardReadApiIntegrationTest {
     static final ZodShape REQUEST_SHAPE = ZodShape.object()
             .string("id").string("title").nullableString("studio").string("assignee")
             .enumOf("status", "REQUESTED", "SCHEDULED", "IN_PRODUCTION", "DELIVERED", "COMPLETED", "CANCELLED")
-            .optionalString("date").optionalString("description")
+            .optionalString("date").optionalString("slaDueAt").optionalString("description")
             .optionalNullableObjectOf("payment", ZodShape.object()
                     .enumOf("status", "NOT_REQUESTED", "AWAITING_PROOF", "PROOF_SUBMITTED", "CONFIRMED", "REJECTED"));
     static final ZodShape OVERVIEW_SHAPE = ZodShape.object()
@@ -77,7 +78,19 @@ class MediaBoardReadApiIntegrationTest {
         assertEquals("", card.get("assignee").asString());
         assertTrue(card.get("studio").isNull());
         assertFalse(card.has("date"));
+        assertFalse(card.has("slaDueAt"));
         assertFalse(card.has("description"));
+    }
+
+    @Test
+    void exposesTheSlaDeadlineOfAPaymentScheduledRequest() throws Exception {
+        Instant sla = NOW.plus(Duration.ofDays(3));
+        UUID id = MediaBoardTestData.requestWithSla(jdbcTemplate, "Auto scheduled", "SCHEDULED", NOW, sla);
+
+        JsonNode card = list().get(indexOf(list(), id));
+
+        REQUEST_SHAPE.check(card);
+        assertEquals(sla, java.time.OffsetDateTime.parse(card.get("slaDueAt").asString()).toInstant());
     }
 
     @Test
