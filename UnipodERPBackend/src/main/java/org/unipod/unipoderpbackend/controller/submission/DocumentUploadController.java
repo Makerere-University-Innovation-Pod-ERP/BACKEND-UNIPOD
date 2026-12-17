@@ -61,12 +61,17 @@ public class DocumentUploadController {
     }
 
     @GetMapping("/{documentId}/file")
-    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST')")
+    @PreAuthorize("hasAnyRole('ADMINISTRATOR', 'INNOVATION_COORDINATOR', 'RECEPTIONIST', 'SUBMITTER')")
     public ResponseEntity<StreamingResponseBody> download(
             @PathVariable UUID id,
-            @PathVariable UUID documentId
+            @PathVariable UUID documentId,
+            Authentication authentication
     ) {
-        UploadedDocumentService.DownloadedDocument downloaded = documents.download(id, documentId);
+        UploadedDocumentService.DownloadedDocument downloaded = documents.download(
+                id,
+                documentId,
+                SubmitterAuthorization.hasSubmitterRole(authentication) ? authentication.getName() : null
+        );
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_OCTET_STREAM);
         String filename = downloaded.document().getOriginalFilename();

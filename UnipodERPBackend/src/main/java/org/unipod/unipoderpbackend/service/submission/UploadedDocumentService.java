@@ -210,10 +210,28 @@ public class UploadedDocumentService {
     }
 
     public DownloadedDocument download(UUID submissionId, UUID documentId) {
-        SubmissionDocument document = transaction.execute(status -> documents
-                .findByIdAndSubmissionId(documentId, submissionId)
-                .orElseThrow(StorageObjectNotFoundException::new));
-        return new DownloadedDocument(document, storage.download(document.getFileReference()));
+        return download(submissionId, documentId, null);
+    }
+
+    /**
+     * Streams a stored document. When {@code submitterId} is supplied the caller is a submitter, so
+     * the document is only served when it belongs to their own submission.
+     */
+    public DownloadedDocument download(UUID submissionId, UUID documentId, String submitterId) {
+        return transaction.execute(status -> {
+            if (submitterId != null) {
+                Submission submission = submissions.findById(submissionId)
+                        .orElseThrow(() -> new SubmissionNotFoundException(submissionId));
+                String owner = submission.getSubmitterId();
+                if (owner == null || !owner.trim().equalsIgnoreCase(submitterId.trim())) {
+                    throw new SubmissionNotFoundException(submissionId);
+                }
+            }
+            SubmissionDocument document = documents
+                    .findByIdAndSubmissionId(documentId, submissionId)
+                    .orElseThrow(StorageObjectNotFoundException::new);
+            return new DownloadedDocument(document, storage.download(document.getFileReference()));
+        });
     }
 
     public void deleteFilesAfterCommit(List<SubmissionDocument> submissionDocuments) {

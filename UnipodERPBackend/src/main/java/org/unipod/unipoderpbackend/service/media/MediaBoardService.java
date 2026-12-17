@@ -31,8 +31,6 @@ import org.unipod.unipoderpbackend.repository.operations.MediaRequestRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditService;
 import org.unipod.unipoderpbackend.service.notification.NotificationService;
 import org.unipod.unipoderpbackend.service.operations.DepartmentAccess;
-import org.unipod.unipoderpbackend.service.operations.MediaRequestService;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Changes made from the media board. Each change locks the request row first, so two people moving the
@@ -53,7 +51,7 @@ public class MediaBoardService {
     private final MediaPaymentStatusResolver paymentStatus;
     private final ServiceRequestProgress progress;
     private final DepartmentLookup departments;
-    private final ObjectMapper mapper;
+    private final MediaDeliveryPayload deliveryPayload;
 
     public MediaBoardService(
             MediaRequestRepository requests,
@@ -64,7 +62,7 @@ public class MediaBoardService {
             MediaPaymentStatusResolver paymentStatus,
             ServiceRequestProgress progress,
             DepartmentLookup departments,
-            ObjectMapper mapper) {
+            MediaDeliveryPayload deliveryPayload) {
         this.requests = requests;
         this.access = access;
         this.audit = audit;
@@ -73,7 +71,7 @@ public class MediaBoardService {
         this.paymentStatus = paymentStatus;
         this.progress = progress;
         this.departments = departments;
-        this.mapper = mapper;
+        this.deliveryPayload = deliveryPayload;
     }
 
     /** The Multimedia facilities a request can be assigned to. */
@@ -97,6 +95,13 @@ public class MediaBoardService {
             throw new MediaConflictException(
                     "Use the deliver action to deliver a request with its delivery details.");
         }
+        if (target == MediaBoardStatus.COMPLETED) {
+            throw new MediaConflictException(
+                    "Use the complete action to close a delivered request.");
+        }
+        if (target == MediaBoardStatus.CANCELLED) {
+            throw new MediaConflictException("Use the cancel action to cancel a request.");
+        }
         request.validateMoveTo(target);
         if (target == MediaBoardStatus.SCHEDULED && !paymentStatus.isConfirmed(request)) {
             throw new MediaConflictException(
@@ -107,7 +112,7 @@ public class MediaBoardService {
         requests.saveAndFlush(request);
         audit.log(AuditEvent.changed(actor, "media_request.status_changed", ENTITY, id,
                 Map.of("status", before), Map.of("status", request.getStatus())));
-        syncSubmission(request, target, actor);
+        syncSubmission(request, actor);
         return view(request);
     }
 
@@ -117,7 +122,7 @@ public class MediaBoardService {
         MediaRequest request = lock(id);
         request.validateMoveTo(MediaBoardStatus.DELIVERED);
 
-        String payloadJson = MediaRequestService.serializeDeliveryPayload(delivery, mapper);
+        String payloadJson = deliveryPayload.serialize(request, delivery);
         String before = request.getStatus();
         request.deliver(payloadJson, actor.email(), clock.instant());
         requests.saveAndFlush(request);
@@ -128,8 +133,28 @@ public class MediaBoardService {
                         "status", request.getStatus(),
                         "hasLinks", delivery.delivery_links() != null && !delivery.delivery_links().isEmpty(),
                         "hasFiles", delivery.file_ids() != null && !delivery.file_ids().isEmpty())));
-        syncSubmission(request, MediaBoardStatus.DELIVERED, actor);
+        syncSubmission(request, actor);
         notifySubmitter(request, delivery.note_to_submitter());
+        return view(request);
+    }
+
+    @Transactional
+    public MediaBoardRequest complete(UUID id, Actor actor) {
+        access.requireManage(actor, DepartmentCode.MULTIMEDIA);
+        MediaRequest request = lock(id);
+        String before = request.getStatus();
+        request.complete(clock.instant());
+        requests.saveAndFlush(request);
+
+        audit.log(AuditEvent.changed(actor, "media_request.completed", ENTITY, id,
+                Map.of("status", before), Map.of("status", request.getStatus())));
+        // COMPLETED is the single submission-completing moment, and only once every request on the
+        // brief is finished. A delivered request that still has siblings open leaves the brief in progress.
+        if (request.getBriefId() != null
+                && !requests.existsByBriefIdAndIdNotAndStatusNotIn(
+                        request.getBriefId(), request.getId(), List.of("COMPLETED", "CANCELLED"))) {
+            progress.advance(request.getBriefId(), SubmissionStage.COMPLETED, actor.email());
+        }
         return view(request);
     }
 
@@ -182,17 +207,16 @@ public class MediaBoardService {
         return view(request);
     }
 
-    private void syncSubmission(MediaRequest request, MediaBoardStatus target, Actor actor) {
+    /**
+     * Delivery only syncs the submission's delivery stage (in progress). COMPLETED is reserved for the
+     * explicit complete action, which is the single submission-completing moment.
+     */
+    private void syncSubmission(MediaRequest request, Actor actor) {
         UUID briefId = request.getBriefId();
         if (briefId == null) {
             return;
         }
-        // The submission is only finished once none of its media requests is still open.
-        boolean finished = target == MediaBoardStatus.DELIVERED
-                && !requests.existsByBriefIdAndIdNotAndStatusNotIn(
-                        briefId, request.getId(), List.of("DELIVERED", "COMPLETED", "CANCELLED"));
-        progress.advance(briefId,
-                finished ? SubmissionStage.COMPLETED : SubmissionStage.IN_PROGRESS, actor.email());
+        progress.advance(briefId, SubmissionStage.IN_PROGRESS, actor.email());
     }
 
     private MediaRequest lock(UUID id) {

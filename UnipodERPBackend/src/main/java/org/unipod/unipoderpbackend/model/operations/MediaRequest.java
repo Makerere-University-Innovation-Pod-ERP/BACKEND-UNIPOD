@@ -43,6 +43,9 @@ public class MediaRequest {
     private String assignee;
     @Column(name = "scheduled_at")
     private Instant scheduledAt;
+
+    @Column(name = "reminder_sent_at")
+    private Instant reminderSentAt;
     @Column(length = 2000)
     private String description;
     @Column(name = "price_list_item_id")
@@ -61,9 +64,15 @@ public class MediaRequest {
     }
     public void deliver(String payload, String actor, Instant now) {
         MediaBoardStatus current = MediaBoardStatus.shown(status)
-                .orElseThrow(() -> new MediaConflictException("A cancelled request cannot be delivered."));
+                .orElseThrow(() -> new MediaConflictException("A request in an unknown state cannot be delivered."));
         if (current == MediaBoardStatus.DELIVERED) {
             throw new MediaConflictException("This request has already been delivered.");
+        }
+        if (current == MediaBoardStatus.COMPLETED) {
+            throw new MediaConflictException("This request has already been completed.");
+        }
+        if (current == MediaBoardStatus.CANCELLED) {
+            throw new MediaConflictException("A cancelled request cannot be delivered.");
         }
         if (current != MediaBoardStatus.IN_PRODUCTION) {
             throw new MediaConflictException(
@@ -99,12 +108,13 @@ public class MediaRequest {
 
     public void validateMoveTo(MediaBoardStatus target) {
         MediaBoardStatus current = MediaBoardStatus.shown(status)
-                .orElseThrow(() -> new MediaConflictException("A cancelled request cannot be moved."));
+                .orElseThrow(() -> new MediaConflictException("A request in an unknown state cannot be moved."));
         MediaBoardStatus expected = switch (current) {
             case REQUESTED -> MediaBoardStatus.SCHEDULED;
             case SCHEDULED -> MediaBoardStatus.IN_PRODUCTION;
             case IN_PRODUCTION -> MediaBoardStatus.DELIVERED;
-            case DELIVERED -> throw new MediaConflictException("A delivered request cannot be moved.");
+            case DELIVERED, COMPLETED, CANCELLED -> throw new MediaConflictException(
+                    "A delivered, completed or cancelled request cannot be moved.");
         };
         if (target != expected) {
             throw new MediaConflictException(
@@ -114,7 +124,7 @@ public class MediaRequest {
 
     /** Refuses a request that is finished or cancelled; callers check it before validating a change. */
     public void requireEditable() {
-        if (MediaBoardStatus.shown(status).filter(shown -> shown != MediaBoardStatus.DELIVERED).isEmpty()) {
+        if (MediaBoardStatus.shown(status).filter(MediaBoardStatus::isOpen).isEmpty()) {
             throw new MediaConflictException("A request that is finished or cancelled cannot be changed.");
         }
     }
@@ -127,10 +137,10 @@ public class MediaRequest {
      */
     public boolean cancel(Instant now) {
         var shown = MediaBoardStatus.shown(status);
-        if (shown.isEmpty()) {
+        if (shown.isEmpty() || shown.get() == MediaBoardStatus.CANCELLED) {
             return false;
         }
-        if (shown.get() == MediaBoardStatus.DELIVERED) {
+        if (shown.get().isClosed()) {
             throw new MediaConflictException("A delivered or completed request cannot be cancelled.");
         }
         this.status = "CANCELLED";
@@ -171,6 +181,12 @@ public class MediaRequest {
     public UUID getStudioId() { return studioId; }
     public String getAssignee() { return assignee; }
     public Instant getScheduledAt() { return scheduledAt; }
+    public Instant getReminderSentAt() { return reminderSentAt; }
+
+    public void markReminderSent(Instant now) {
+        this.reminderSentAt = now;
+        this.updatedAt = now;
+    }
     public String getDescription() { return description; }
     public UUID getPriceListItemId() { return priceListItemId; }
     public Long getQuotedPriceUgx() { return quotedPriceUgx; }

@@ -61,6 +61,12 @@ public class MediaBoardEditController {
         return board.deliver(id, request, currentActor.from(authentication));
     }
 
+    @PostMapping("/{id}/complete")
+    @PreAuthorize(MANAGE_ROLES)
+    public MediaBoardRequest complete(@PathVariable UUID id, Authentication authentication) {
+        return board.complete(id, currentActor.from(authentication));
+    }
+
     @PatchMapping("/{id}/details")
     @PreAuthorize(MANAGE_ROLES)
     public MediaBoardRequest updateDetails(
