@@ -13,8 +13,12 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.transaction.TestTransaction;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.unipod.unipoderpbackend.support.OperationsTestData;
 
 @SpringBootTest
@@ -27,6 +31,9 @@ class BookingGuestCreationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private static final Instant START = Instant.parse("2099-01-02T10:00:00Z");
     private static final Instant END = Instant.parse("2099-01-02T11:00:00Z");
@@ -74,10 +81,14 @@ class BookingGuestCreationTest {
                         .contentType(MediaType.APPLICATION_JSON).content(bookingJson))
                 .andExpect(status().isBadRequest());
 
-        // Booking should not exist because the transaction rolled back
-        long count = jdbcTemplate.queryForObject(
+        // Booking should not exist because the transaction rolled back. End the
+        // rollback-only test transaction first, then verify in a fresh one.
+        TestTransaction.end();
+        TransactionTemplate fresh = new TransactionTemplate(transactionManager);
+        fresh.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        long count = fresh.execute(status -> jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM bookings WHERE purpose = 'Bad guest booking'",
-                Long.class);
+                Long.class));
         org.junit.jupiter.api.Assertions.assertEquals(0, count,
                 "Booking with invalid guest should not exist (atomic rollback)");
     }
