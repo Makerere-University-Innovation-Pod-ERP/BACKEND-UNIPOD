@@ -3675,6 +3675,61 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /cases/{id}/revisions/{revisionId}/accept:
+    post:
+      tags:
+      - Case Files
+      operationId: acceptImprovedCaseVersion
+      x-required-roles:
+      - ADMINISTRATOR
+      - INNOVATION_COORDINATOR
+      summary: Accept the latest improved version and return the brief to review
+      description: 'Available to Administrator and Innovation Coordinator. The revision
+        
+        must be the latest one for the brief and the brief must be in `RESUBMITTED`.
+        
+        Include the current case version. The stored stage moves to `IN_REVIEW`
+        
+        and the acceptance is audited. Server-owned fields (`acceptedBy`,
+        
+        `acceptedAt`, `versionNumber`) are ignored. Accepting does not start a
+        
+        new review round; use `POST /cases/{id}/review-rounds` for that.
+        
+        '
+      parameters:
+      - $ref: '#/components/parameters/SubmissionId'
+      - name: revisionId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AcceptRevisionRequest'
+      responses:
+        '200':
+          description: Accepted revision and the stored brief stage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AcceptRevisionResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
   /cases/{id}/outcome:
     put:
       tags:
@@ -3952,6 +4007,59 @@ paths:
       responses:
         '200':
           description: Updated reviewers panel
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewersPanelResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /cases/{id}/review-rounds:
+    post:
+      tags:
+      - Reviews
+      operationId: startReviewRound
+      x-required-roles:
+      - ADMINISTRATOR
+      - INNOVATION_COORDINATOR
+      summary: Start the next review round
+      description: 'Available to Administrator and Innovation Coordinator while the brief is
+        
+        `IN_REVIEW`. Settings for a prior round must exist, its quorum must be
+        
+        met, and an improved version must have been accepted since that round
+        
+        started. `settingsVersion` is the current `version` from
+        
+        `GET /cases/{id}/reviewers`. The new round is empty: reviewers are not
+        
+        copied from the previous round. `mode` and `reviewsNeeded` are required
+        
+        and `reviewsNeeded` is 1 to 20; a due date must not be in the past.
+        
+        Server-owned fields (`round`, `setBy`) are ignored.
+        
+        '
+      parameters:
+      - $ref: '#/components/parameters/SubmissionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartReviewRoundRequest'
+      responses:
+        '201':
+          description: New round settings with an empty reviewer panel
           content:
             application/json:
               schema:
@@ -15188,6 +15296,41 @@ components:
             type: string
             minLength: 1
             maxLength: 2000
+    AcceptRevisionRequest:
+      type: object
+      required:
+      - caseVersion
+      description: Include the current case version. Unknown properties are ignored, including server-owned acceptedBy, acceptedAt, and versionNumber.
+      properties:
+        caseVersion:
+          type: integer
+          format: int64
+          minimum: 0
+    AcceptRevisionResponse:
+      type: object
+      required:
+      - briefId
+      - revisionId
+      - versionNumber
+      - briefStage
+      - acceptedBy
+      - acceptedAt
+      properties:
+        briefId:
+          type: string
+          format: uuid
+        revisionId:
+          type: integer
+          format: int64
+        versionNumber:
+          type: integer
+        briefStage:
+          $ref: '#/components/schemas/SubmissionStage'
+        acceptedBy:
+          type: string
+        acceptedAt:
+          type: string
+          format: date-time
     ConfirmProjectRequest:
       type: object
       additionalProperties: false
@@ -19291,6 +19434,29 @@ components:
           type:
           - integer
           - 'null'
+          format: int64
+          minimum: 0
+    StartReviewRoundRequest:
+      type: object
+      required:
+      - mode
+      - reviewsNeeded
+      - settingsVersion
+      description: settingsVersion is the current version from GET /cases/{id}/reviewers ($.version). Unknown properties are ignored, including server-owned round and setBy.
+      properties:
+        mode:
+          $ref: '#/components/schemas/ReviewMode'
+        reviewsNeeded:
+          type: integer
+          minimum: 1
+          maximum: 20
+        dueDate:
+          type:
+          - string
+          - 'null'
+          format: date
+        settingsVersion:
+          type: integer
           format: int64
           minimum: 0
     AssignReviewerRequest:
