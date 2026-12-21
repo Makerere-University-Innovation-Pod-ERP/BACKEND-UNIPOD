@@ -30,7 +30,8 @@ Skip the admin-only audit-log assertion (use when no admin credentials are avail
 
 .EXAMPLE
   $env:UNIPOD_COORDINATOR_EMAIL = 'coordinator@example.org'
-  $env:UNIPOD_COORDINATOR_PASSWORD = Read-Host -AsSecureString | ConvertFrom-SecureString  # see runbook
+  $env:UNIPOD_COORDINATOR_PASSWORD = [System.Net.NetworkCredential]::new(
+      '', (Read-Host -AsSecureString 'Coordinator password')).Password
   .\render-review-round-smoke.ps1 -BriefId '00000000-0000-0000-0000-000000000000' -DryRun
   .\render-review-round-smoke.ps1 -BriefId '00000000-0000-0000-0000-000000000000'
 #>
