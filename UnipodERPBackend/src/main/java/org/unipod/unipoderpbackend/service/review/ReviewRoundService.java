@@ -124,7 +124,7 @@ public class ReviewRoundService {
         return panels.panelFor(briefId);
     }
 
-    static <T> T persist(Supplier<T> write) {
+    public static <T> T persist(Supplier<T> write) {
         try {
             return write.get();
         } catch (ObjectOptimisticLockingFailureException exception) {

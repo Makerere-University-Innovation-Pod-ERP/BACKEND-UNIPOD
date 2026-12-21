@@ -52,7 +52,7 @@ public class ReviewAudit {
     }
 
     /** Details {round, mode, reviewsNeeded, dueDate} of the new round; no reviewer data. */
-    void roundStarted(String actor, ReviewSettings round) {
+    public void roundStarted(String actor, ReviewSettings round) {
         trail.record(actor, REVIEW_ROUND_STARTED, ENTITY_TYPE, round.getBriefId(), null, settingsDetails(round));
     }
 

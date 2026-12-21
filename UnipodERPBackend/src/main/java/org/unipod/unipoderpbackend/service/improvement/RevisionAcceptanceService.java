@@ -18,12 +18,16 @@ import org.unipod.unipoderpbackend.exception.submission.SubmissionConflictExcept
 import org.unipod.unipoderpbackend.exception.submission.SubmissionNotFoundException;
 import org.unipod.unipoderpbackend.model.improvement.CaseRevision;
 import org.unipod.unipoderpbackend.model.improvement.RefinementRequest;
+import org.unipod.unipoderpbackend.model.review.ReviewSettings;
 import org.unipod.unipoderpbackend.model.submission.CaseStage;
 import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
 import org.unipod.unipoderpbackend.repository.improvement.CaseRevisionRepository;
 import org.unipod.unipoderpbackend.repository.improvement.RefinementRequestRepository;
+import org.unipod.unipoderpbackend.repository.review.ReviewSettingsRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
+import org.unipod.unipoderpbackend.service.review.ReviewAudit;
+import org.unipod.unipoderpbackend.service.review.ReviewRoundService;
 import org.unipod.unipoderpbackend.service.submission.CaseFileService;
 
 /**
@@ -31,7 +35,9 @@ import org.unipod.unipoderpbackend.service.submission.CaseFileService;
  * change goes through Waluube's {@link CaseFileService#transition} (RESUBMITTED to IN_REVIEW), which joins this
  * transaction: if the audit entry fails, the stage change, its history row and its audit entry roll back.
  *
- * <p>Known gap: the brief returns to its existing review round; no new round is started here.
+ * <p>Accepting also starts the next review round: the previous round's mode, reviews needed and due date are
+ * copied into an empty round (no reviewers carry over). The new round starts even if the previous quorum was
+ * unfinished, so the improved version is always reviewed by a fresh panel.
  */
 @Service
 public class RevisionAcceptanceService {
@@ -46,6 +52,8 @@ public class RevisionAcceptanceService {
     private final RefinementRequestRepository requests;
     private final CaseFileService caseFiles;
     private final ImprovementAudit audit;
+    private final ReviewSettingsRepository settings;
+    private final ReviewAudit reviewAudit;
     private final Clock clock;
 
     public RevisionAcceptanceService(
@@ -54,6 +62,8 @@ public class RevisionAcceptanceService {
             RefinementRequestRepository requests,
             CaseFileService caseFiles,
             ImprovementAudit audit,
+            ReviewSettingsRepository settings,
+            ReviewAudit reviewAudit,
             Clock clock
     ) {
         this.submissions = submissions;
@@ -61,6 +71,8 @@ public class RevisionAcceptanceService {
         this.requests = requests;
         this.caseFiles = caseFiles;
         this.audit = audit;
+        this.settings = settings;
+        this.reviewAudit = reviewAudit;
         this.clock = clock;
     }
 
@@ -98,6 +110,16 @@ public class RevisionAcceptanceService {
         // Waluube's transition: roles, version check, fact-finding guard, history row and audit entry.
         caseFiles.transition(briefId, new CaseTransitionRequest(CaseStage.IN_REVIEW, ACCEPT_NOTE, null, null,
                 request.caseVersion()), authentication);
+
+        // Start the next review round in the same transaction. Copy the previous round's settings but no
+        // reviewers, and allow it even when that quorum was never met. If no round was configured there is
+        // nothing to follow, so acceptance still succeeds without starting one.
+        settings.findTopByBriefIdOrderByRoundDesc(briefId).ifPresent(previous -> {
+            ReviewSettings next = ReviewRoundService.persist(() -> settings.saveAndFlush(new ReviewSettings(briefId,
+                    previous.getRound() + 1, previous.getMode(), previous.getReviewsNeeded(),
+                    previous.getDueDate(), authentication.getName())));
+            reviewAudit.roundStarted(authentication.getName(), next);
+        });
 
         // Structural values only (see ImprovementAudit).
         audit.improvedVersionAccepted(authentication.getName(), answered, revision.getVersionNumber());

@@ -1,9 +1,11 @@
 package org.unipod.unipoderpbackend.controller.improvement;
 
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.notNullValue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -284,38 +286,63 @@ class RevisionAcceptanceApiIntegrationTest {
                 """, Integer.class, "%" + MARKER + "%"));
     }
 
-    // ---- 12, 13: the stale review round (documented, not fixed) --------------------------
+    // ---- 12, 13: the next review round starts on acceptance -------------------------------
 
     @Test
-    void afterAcceptingTheBriefIsBackInItsOldReviewRound() throws Exception {
+    void acceptingStartsAnEmptyRoundTwoWithThePreviousSettings() throws Exception {
         Seeded seeded = resubmittedBrief("Guidance.", "Changed.");
-        String quorumBefore = body(mockMvc.perform(get("/cases/{id}/review-quorum", seeded.brief().getId())
-                .with(coordinator())).andExpect(status().isOk()));
 
         accept(seeded, coordinator(), caseVersion(seeded.brief())).andExpect(status().isOk());
 
         mockMvc.perform(get("/cases/{id}/refinement-history", seeded.brief().getId()).with(coordinator()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.requests[0].revision.versionNumber").value(2));
-        // The reviewer who submitted in round 1 still shows SUBMITTED; the one who had not can submit now.
-        mockMvc.perform(get("/queues/reviews").with(user(DONE_REVIEWER).roles("REVIEWER")))
+
+        // The new round is empty: the round-one reviewers do not carry over and nobody has a queue row.
+        mockMvc.perform(get("/cases/{id}/review-quorum", seeded.brief().getId()).with(coordinator()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.rows.items[0].briefId").value(seeded.brief().getId().toString()))
-                .andExpect(jsonPath("$.rows.items[0].round").value(1))
-                .andExpect(jsonPath("$.rows.items[0].status").value("SUBMITTED"))
-                .andExpect(jsonPath("$.rows.items[0].stage").value("IN_REVIEW"))
-                .andExpect(jsonPath("$.rows.items[0].canSubmit").value(false));
-        mockMvc.perform(get("/queues/reviews").with(user(WAITING_REVIEWER).roles("REVIEWER")))
+                .andExpect(jsonPath("$.round").value(2))
+                .andExpect(jsonPath("$.required").value(2))
+                .andExpect(jsonPath("$.completed").value(0))
+                .andExpect(jsonPath("$.met").value(false));
+        mockMvc.perform(get("/cases/{id}/reviewers", seeded.brief().getId()).with(coordinator()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.rows.items[0].round").value(1))
-                .andExpect(jsonPath("$.rows.items[0].status").value("NOT_STARTED"))
-                .andExpect(jsonPath("$.rows.items[0].canSubmit").value(true));
-        // The quorum is still round 1's: unchanged by accepting (known gap, next step).
-        String quorumAfter = body(mockMvc.perform(get("/cases/{id}/review-quorum", seeded.brief().getId())
-                .with(coordinator())).andExpect(status().isOk()));
-        assertEquals(json(quorumBefore), json(quorumAfter));
-        assertEquals(1, json(quorumAfter).get("round").asInt());
-        assertEquals(1, json(quorumAfter).get("completed").asInt());
+                .andExpect(jsonPath("$.round").value(2))
+                .andExpect(jsonPath("$.mode").value("PARALLEL"))
+                .andExpect(jsonPath("$.reviewsNeeded").value(2))
+                .andExpect(jsonPath("$.reviewers").isEmpty());
+        for (String email : List.of(DONE_REVIEWER, WAITING_REVIEWER)) {
+            mockMvc.perform(get("/queues/reviews").with(user(email).roles("REVIEWER")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.assignedToMe").value(0))
+                    .andExpect(jsonPath("$.rows.items").isEmpty());
+        }
+
+        // Round one is untouched and still readable.
+        assertEquals(Set.of(DONE_REVIEWER, WAITING_REVIEWER), new HashSet<>(jdbcTemplate.queryForList(
+                "SELECT reviewer_id FROM review_assignments WHERE brief_id = ? AND round = 1",
+                String.class, seeded.brief().getId())));
+        mockMvc.perform(get("/cases/{id}/reviews", seeded.brief().getId()).param("round", "1").with(coordinator()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.round").value(1))
+                .andExpect(jsonPath("$.reviews", hasSize(1)))
+                .andExpect(jsonPath("$.reviews[0].reviewerId").value(DONE_REVIEWER));
+
+        entityManager.flush();
+        List<Map<String, Object>> audit = jdbcTemplate.queryForList("""
+                SELECT actor, entity_type, after_value::text AS after_value FROM audit_log
+                WHERE entity_id = ? AND action = 'submission.review_round_started'
+                """, seeded.brief().getId());
+        assertEquals(1, audit.size());
+        assertEquals(COORDINATOR, audit.getFirst().get("actor"));
+        assertEquals("review", audit.getFirst().get("entity_type"));
+        JsonNode details = json((String) audit.getFirst().get("after_value"));
+        assertEquals(Set.of("round", "mode", "reviewsNeeded", "dueDate"), new HashSet<>(details.propertyNames()));
+        assertEquals(2, details.get("round").asInt());
+        assertEquals("PARALLEL", details.get("mode").asString());
+        assertEquals(2, details.get("reviewsNeeded").asInt());
+        assertTrue(details.get("dueDate").isNull());
+        assertFalse(audit.getFirst().get("after_value").toString().contains("@example.test"));
     }
 
     // ---- 14: contract ---------------------------------------------------------------------
