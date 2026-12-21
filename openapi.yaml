@@ -3692,9 +3692,19 @@ paths:
         
         and the acceptance is audited. Server-owned fields (`acceptedBy`,
         
-        `acceptedAt`, `versionNumber`) are ignored. Accepting does not start a
+        `acceptedAt`, `versionNumber`) are ignored. Accepting starts the next
         
-        new review round; use `POST /cases/{id}/review-rounds` for that.
+        review round automatically: it copies the mode, reviewsNeeded and dueDate
+        
+        from the previous round, creates an empty reviewer panel and
+        
+        records a `submission.review_round_started` audit entry. Reviewers are
+        
+        not copied, and the new round starts even when the previous quorum was
+        
+        unfinished. `POST /cases/{id}/review-rounds` remains available for
+        
+        starting a round with different settings.
         
         '
       parameters:

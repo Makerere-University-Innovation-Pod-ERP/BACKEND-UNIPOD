@@ -230,10 +230,9 @@ class RefinementQueueApiIntegrationTest {
         ask(brief, "Round one.", today().plusDays(5));
         answer(brief, "Answer one.");
         accept(brief);
-        mockMvc.perform(json(post("/cases/{id}/review-rounds", brief.getId()), Map.of(
-                        "mode", "PARALLEL", "reviewsNeeded", 1, "settingsVersion", settingsVersion(brief)))
-                        .with(coordinator()))
-                .andExpect(status().isCreated())
+        // Acceptance now starts round two itself.
+        mockMvc.perform(get("/cases/{id}/review-quorum", brief.getId()).with(coordinator()))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.round").value(2));
         ask(brief, "Round two.", today().plusDays(9));
 
@@ -614,10 +613,9 @@ class RefinementQueueApiIntegrationTest {
         answer(brief, "Answer one.");
         long firstRevision = revisions.findTopByBriefIdOrderByVersionNumberDesc(brief.getId()).orElseThrow().getId();
         accept(brief);
-        mockMvc.perform(json(post("/cases/{id}/review-rounds", brief.getId()), Map.of(
-                        "mode", "PARALLEL", "reviewsNeeded", 1, "settingsVersion", settingsVersion(brief)))
-                        .with(coordinator()))
-                .andExpect(status().isCreated());
+        mockMvc.perform(get("/cases/{id}/review-quorum", brief.getId()).with(coordinator()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.round").value(2));
         askWith(brief, "Round two.", today().plusDays(9), List.of("Cycle two only"));
 
         queue(coordinator())
@@ -793,11 +791,6 @@ class RefinementQueueApiIntegrationTest {
             request.setRespondedAt(Instant.parse("2026-11-11T09:00:00Z"));
         }
         requests.saveAndFlush(request);
-    }
-
-    private long settingsVersion(Submission brief) throws Exception {
-        return json(mockMvc.perform(get("/cases/{id}/reviewers", brief.getId()).with(coordinator()))
-                .andExpect(status().isOk()).andReturn()).get("version").asLong();
     }
 
     private long caseVersion(Submission brief) throws Exception {

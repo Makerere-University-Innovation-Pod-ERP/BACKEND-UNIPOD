@@ -31,18 +31,24 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
+import org.unipod.unipoderpbackend.dto.submission.CaseTransitionRequest;
 import org.unipod.unipoderpbackend.model.auth.ApiUser;
 import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
+import org.unipod.unipoderpbackend.model.submission.CaseStage;
 import org.unipod.unipoderpbackend.model.submission.Submission;
 import org.unipod.unipoderpbackend.model.submission.SubmissionCategory;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
 import org.unipod.unipoderpbackend.repository.auth.ApiUserRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
+import org.unipod.unipoderpbackend.service.submission.CaseFileService;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -72,6 +78,9 @@ class ReviewRoundApiIntegrationTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private CaseFileService caseFiles;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -503,13 +512,12 @@ class ReviewRoundApiIntegrationTest {
 
     private void askAnswerAccept(Submission brief) throws Exception {
         askAndAnswer(brief);
-        entityManager.flush();
-        long revisionId = jdbcTemplate.queryForObject(
-                "SELECT id FROM case_revisions WHERE brief_id = ? ORDER BY version_number DESC LIMIT 1",
-                Long.class, brief.getId());
-        mockMvc.perform(json(post("/cases/{id}/revisions/{revisionId}/accept", brief.getId(), revisionId),
-                        Map.of("caseVersion", caseVersion(brief))).with(coordinator()))
-                .andExpect(status().isOk());
+        // These tests exercise POST /review-rounds in isolation. Acceptance now starts the next round itself,
+        // which would pre-empt the round started below, so drive only the RESUBMITTED -> IN_REVIEW transition.
+        Authentication coordinator = new UsernamePasswordAuthenticationToken(COORDINATOR, null,
+                List.of(new SimpleGrantedAuthority("ROLE_INNOVATION_COORDINATOR")));
+        caseFiles.transition(brief.getId(), new CaseTransitionRequest(CaseStage.IN_REVIEW,
+                "Improved version accepted; returned to review.", null, null, caseVersion(brief)), coordinator);
     }
 
     private void askAndAnswer(Submission brief) throws Exception {
