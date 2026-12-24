@@ -200,11 +200,21 @@ public class MediaRequest {
      *
      * @return true when this call performed the transition
      */
+    /** Gives an unowned request its default owner; an existing assignee is never replaced. */
+    public void assignIfUnowned(String assignee, Instant now) {
+        if ((this.assignee == null || this.assignee.isBlank()) && assignee != null && !assignee.isBlank()) {
+            this.assignee = assignee;
+            this.updatedAt = now;
+        }
+    }
+
     public boolean autoSchedule(String assignee, Instant now, Duration slaWindow) {
         if (!"REQUESTED".equals(status)) {
             return false;
         }
-        this.assignee = assignee;
+        if (this.assignee == null || this.assignee.isBlank()) {
+            this.assignee = assignee;
+        }
         this.scheduledAt = now;
         this.slaDueAt = now.plus(slaWindow);
         this.status = "SCHEDULED";

@@ -1,7 +1,9 @@
 package org.unipod.unipoderpbackend.service.media;
 
+import org.unipod.unipoderpbackend.service.notification.StandardNotifications;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -45,7 +47,7 @@ class MediaPaymentSchedulingServiceTest {
 
     private MediaPaymentSchedulingService service(String assignee, long slaDays) {
         return new MediaPaymentSchedulingService(
-                requests, paymentStatus, audit, progress, notifications, clock,
+                requests, paymentStatus, audit, progress, new StandardNotifications(notifications), clock,
                 assignee, DEPARTMENT_EMAIL, slaDays);
     }
 
@@ -67,7 +69,7 @@ class MediaPaymentSchedulingServiceTest {
         verify(audit).log(any());
         verify(progress).advance(BRIEF_ID, SubmissionStage.IN_PROGRESS, "system@unipod.local");
         NotificationEvent event = onlyNotification();
-        assertEquals(NotificationType.MEDIA_SCHEDULE_OVERAGE, event.type());
+        assertEquals(NotificationType.MEDIA_SCHEDULED, event.type());
         assertTrue(event.recipients().contains("owner@example.test"));
         assertTrue(event.recipients().contains(DEPARTMENT_EMAIL));
     }
@@ -161,5 +163,46 @@ class MediaPaymentSchedulingServiceTest {
         return new MediaRequest(
                 REQUEST_ID, "MRQ-2026-000010", BRIEF_ID, null, "owner@example.test",
                 "Photography", NOW.minusSeconds(3600));
+    }
+
+    @Test
+    void aFreeQuoteIsScheduledAtOnceWithTheDefaultOwnerAndSla() {
+        MediaRequest request = requested();
+        MediaPaymentSchedulingService service = service("studio@unipod.test", 3);
+
+        boolean scheduled = service.applyQuotePolicy(request, true);
+
+        assertTrue(scheduled);
+        assertEquals("SCHEDULED", request.getStatus());
+        assertEquals("studio@unipod.test", request.getAssignee());
+        assertEquals(NOW.plusSeconds(3 * 24 * 3600L), request.getSlaDueAt());
+        verify(progress).advance(BRIEF_ID, SubmissionStage.IN_PROGRESS, "system@unipod.local");
+        ArgumentCaptor<NotificationEvent> event = ArgumentCaptor.forClass(NotificationEvent.class);
+        verify(notifications, times(1)).publish(event.capture());
+        assertEquals(NotificationType.MEDIA_SCHEDULED, event.getValue().type());
+    }
+
+    @Test
+    void aPaidQuoteOnlyGetsAnOwnerAndKeepsItsSlaClockForPaymentConfirmation() {
+        MediaRequest request = requested();
+
+        boolean scheduled = service("studio@unipod.test", 3).applyQuotePolicy(request, false);
+
+        assertFalse(scheduled);
+        assertEquals("REQUESTED", request.getStatus());
+        assertEquals("studio@unipod.test", request.getAssignee());
+        assertNull(request.getSlaDueAt());
+        verify(notifications, never()).publish(any());
+    }
+
+    @Test
+    void theQuotePolicyNeverReplacesAnExistingAssignee() {
+        MediaRequest request = requested();
+        request.assign(null, "producer@unipod.test", null, null, NOW.minusSeconds(60));
+
+        service("studio@unipod.test", 3).applyQuotePolicy(request, true);
+
+        assertEquals("producer@unipod.test", request.getAssignee());
+        assertEquals("SCHEDULED", request.getStatus());
     }
 }

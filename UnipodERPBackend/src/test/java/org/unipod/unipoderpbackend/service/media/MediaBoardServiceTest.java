@@ -1,5 +1,6 @@
 package org.unipod.unipoderpbackend.service.media;
 
+import org.unipod.unipoderpbackend.service.notification.StandardNotifications;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -47,7 +48,7 @@ class MediaBoardServiceTest {
     private final MediaDeliveryPayload deliveryPayload = new MediaDeliveryPayload(
             mock(org.unipod.unipoderpbackend.repository.submission.SubmissionDocumentRepository.class), mapper);
     private final MediaBoardService service = new MediaBoardService(
-            requests, access, audit, notifications, java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC),
+            requests, access, audit, new StandardNotifications(notifications), java.time.Clock.fixed(NOW, java.time.ZoneOffset.UTC),
             paymentStatus, progress, mock(org.unipod.unipoderpbackend.repository.operations.DepartmentLookup.class),
             deliveryPayload);
     private final Actor actor = new Actor("media@example.org", ApiUserRole.MULTIMEDIA_OFFICER, Set.of());
