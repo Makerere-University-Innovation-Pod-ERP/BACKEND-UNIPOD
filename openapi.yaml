@@ -7087,6 +7087,220 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /operations/equipment/loans:
+    get:
+      tags:
+      - Equipment loans
+      operationId: listMultimediaLoans
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - TEXTILE_DOMAIN_OWNER
+      - INNOVATION_COORDINATOR
+      - RECEPTIONIST
+      - REVIEWER
+      - SECTOR_OFFICER
+      - IP_LIAISON
+      - FINANCE_OFFICER
+      - OBSERVER
+      summary: Equipment loans, newest first
+      description: 'The latest 500 loans, wrapped in `items`. `status` is `OVERDUE` for an active loan whose `dateBack` is
+
+        before today in Kampala; that status is worked out on every read and never stored. Every role except SUBMITTER may read.
+
+        '
+      responses:
+        '200':
+          description: The loans
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EquipmentLoanList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+      - Equipment loans
+      operationId: requestMultimediaLoan
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - TEXTILE_DOMAIN_OWNER
+      - INNOVATION_COORDINATOR
+      - RECEPTIONIST
+      - REVIEWER
+      - SECTOR_OFFICER
+      - IP_LIAISON
+      - FINANCE_OFFICER
+      summary: Ask to borrow equipment
+      description: 'Starts as `PENDING_APPROVAL` and reserves nothing. The request must look possible when it is made: more units
+
+        than are available, or faulty equipment, returns `409`. An omitted `quantity` means 1 and `borrowerType` defaults to
+
+        `Student`. `id` is the loan reference (for example `LOAN-000012`). The department''s managers are notified. The audit
+
+        log (`equipment_loan.requested`) holds ids, dates and counts, never the borrower''s name or contact.
+
+        A department coordinator may act only in a department they belong to (a sector named like it); an administrator may act in all of them.
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RequestLoanRequest'
+      responses:
+        '201':
+          description: The new loan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EquipmentLoan'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /operations/equipment/loans/{id}/approve:
+    post:
+      tags:
+      - Equipment loans
+      operationId: approveMultimediaLoan
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - TEXTILE_DOMAIN_OWNER
+      summary: Approve a loan
+      description: 'Puts the loan straight on loan (`ACTIVE`) and takes the units out of `availableQuantity`; the last unit marks
+
+        the item `LOANED`. Availability is checked again under a lock, so of two approvals racing for the last unit one gets
+
+        `409`. The body is optional. Only a loan waiting for approval can be approved (`409` otherwise). Recorded as
+
+        `equipment_loan.approved`. A department coordinator may act only in a department they belong to (a sector named like it); an administrator may act in all of them.
+
+        '
+      parameters:
+      - $ref: '#/components/parameters/LoanId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApproveLoanRequest'
+      responses:
+        '200':
+          description: The loan after the decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EquipmentLoan'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /operations/equipment/loans/{id}/decline:
+    post:
+      tags:
+      - Equipment loans
+      operationId: declineMultimediaLoan
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - TEXTILE_DOMAIN_OWNER
+      summary: Decline a loan
+      description: 'Records who declined and why in `managerApproval`; no units are touched. The body is optional. Only a loan
+
+        waiting for approval can be declined (`409` otherwise). Recorded as `equipment_loan.declined`. A department coordinator may act only in a department they belong to (a sector named like it); an administrator may act in all of them.
+
+        '
+      parameters:
+      - $ref: '#/components/parameters/LoanId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeclineLoanRequest'
+      responses:
+        '200':
+          description: The loan after the decision
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EquipmentLoan'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /operations/equipment/loans/{id}/return:
+    post:
+      tags:
+      - Equipment loans
+      operationId: returnMultimediaLoan
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - TEXTILE_DOMAIN_OWNER
+      summary: Record the return of a loan
+      description: 'Gives the units back and records the condition they came back in. An overdue loan can be returned. Only a
+
+        loan that is out can be returned (`409` otherwise). Recorded as `equipment_loan.returned`. A department coordinator may act only in a department they belong to (a sector named like it); an administrator may act in all of them.
+
+        '
+      parameters:
+      - $ref: '#/components/parameters/LoanId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReturnLoanRequest'
+      responses:
+        '200':
+          description: The returned loan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EquipmentLoan'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /textile/orders:
     get:
       tags:
@@ -15815,6 +16029,9 @@ components:
           - MEDIA_COMPLETED
           - CONTRACT_SIGNED
           - MILESTONE_DUE
+          - CONTRACT_STARTED
+          - CONTRACT_COMPLETED
+          - BOOKING_REMINDER
         title:
           type: string
         body:
@@ -21298,6 +21515,30 @@ components:
           - string
           - 'null'
           description: The authenticated user who signed the contract.
+        clientEmail:
+          type:
+          - string
+          - 'null'
+          description: The client contact notified of status changes and due payment milestones.
+        milestoneCheck:
+          type: object
+          description: How the milestone amounts compare with the agreed price. Over-scheduling is flagged, not blocked.
+          properties:
+            scheduledTotal:
+              type: integer
+              format: int64
+            agreedPrice:
+              type: integer
+              format: int64
+            overScheduled:
+              type: boolean
+            overBy:
+              type: integer
+              format: int64
+            message:
+              type:
+              - string
+              - 'null'
         signedAt:
           type:
           - string
@@ -21363,7 +21604,8 @@ components:
           type: string
           format: email
           maxLength: 254
-          description: Required when `generate_invoices` is true.
+          description: Required when `generate_invoices` is true. Also stored as the client contact that contract status
+            and payment-milestone notifications go to.
         milestone_payment_dates:
           type: array
           items:
@@ -21419,6 +21661,11 @@ components:
           pattern: ^[A-Za-z]{3}$
           maxLength: 3
           default: UGX
+        customer_email:
+          type: string
+          format: email
+          maxLength: 254
+          description: The client contact that contract status and payment-milestone notifications go to. Omitted keeps the current value.
         milestone_payment_dates:
           type: array
           items:
