@@ -6,9 +6,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.dto.media.MediaBoardRequest;
@@ -21,15 +19,13 @@ import org.unipod.unipoderpbackend.exception.operations.InvalidOperationsRequest
 import org.unipod.unipoderpbackend.model.audit.AuditEvent;
 import org.unipod.unipoderpbackend.model.authorization.Actor;
 import org.unipod.unipoderpbackend.model.media.MediaBoardStatus;
-import org.unipod.unipoderpbackend.model.notification.NotificationEvent;
-import org.unipod.unipoderpbackend.model.notification.NotificationType;
 import org.unipod.unipoderpbackend.model.operations.DepartmentCode;
 import org.unipod.unipoderpbackend.model.operations.MediaRequest;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
 import org.unipod.unipoderpbackend.repository.operations.DepartmentLookup;
 import org.unipod.unipoderpbackend.repository.operations.MediaRequestRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditService;
-import org.unipod.unipoderpbackend.service.notification.NotificationService;
+import org.unipod.unipoderpbackend.service.notification.StandardNotifications;
 import org.unipod.unipoderpbackend.service.operations.DepartmentAccess;
 
 /**
@@ -41,12 +37,11 @@ import org.unipod.unipoderpbackend.service.operations.DepartmentAccess;
 @Service
 public class MediaBoardService {
     private static final String ENTITY = "media_request";
-    private static final Pattern EMAIL_IDENTITY = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$");
 
     private final MediaRequestRepository requests;
     private final DepartmentAccess access;
     private final AuditService audit;
-    private final NotificationService notifications;
+    private final StandardNotifications notifications;
     private final Clock clock;
     private final MediaPaymentStatusResolver paymentStatus;
     private final ServiceRequestProgress progress;
@@ -57,7 +52,7 @@ public class MediaBoardService {
             MediaRequestRepository requests,
             DepartmentAccess access,
             AuditService audit,
-            NotificationService notifications,
+            StandardNotifications notifications,
             Clock clock,
             MediaPaymentStatusResolver paymentStatus,
             ServiceRequestProgress progress,
@@ -113,6 +108,9 @@ public class MediaBoardService {
         audit.log(AuditEvent.changed(actor, "media_request.status_changed", ENTITY, id,
                 Map.of("status", before), Map.of("status", request.getStatus())));
         syncSubmission(request, actor);
+        if (target == MediaBoardStatus.SCHEDULED) {
+            notifications.mediaScheduled(request);
+        }
         return view(request);
     }
 
@@ -134,7 +132,7 @@ public class MediaBoardService {
                         "hasLinks", delivery.delivery_links() != null && !delivery.delivery_links().isEmpty(),
                         "hasFiles", delivery.file_ids() != null && !delivery.file_ids().isEmpty())));
         syncSubmission(request, actor);
-        notifySubmitter(request, delivery.note_to_submitter());
+        notifications.mediaDelivered(request, delivery.note_to_submitter());
         return view(request);
     }
 
@@ -155,6 +153,7 @@ public class MediaBoardService {
                         request.getBriefId(), request.getId(), List.of("COMPLETED", "CANCELLED"))) {
             progress.advance(request.getBriefId(), SubmissionStage.COMPLETED, actor.email());
         }
+        notifications.mediaCompleted(request);
         return view(request);
     }
 
@@ -228,18 +227,6 @@ public class MediaBoardService {
                 ? null
                 : requests.findStudioName(request.getStudioId()).orElse(null);
         return MediaBoardRequest.from(request, studio, paymentStatus.status(request), clock.getZone());
-    }
-
-    // Same message pattern as the submitter-facing deliver endpoint.
-    private void notifySubmitter(MediaRequest request, String note) {
-        String submitter = request.getSubmitterId();
-        if (submitter == null || !EMAIL_IDENTITY.matcher(submitter).matches()) {
-            return;
-        }
-        String body = (note == null || note.isBlank()) ? "Your media request has been delivered." : note.trim();
-        notifications.publish(new NotificationEvent(NotificationType.MEDIA_DELIVERED, Set.of(submitter),
-                "Media delivery: " + request.getCode(), body,
-                ENTITY, request.getId()));
     }
 
     private static String blankToNull(String value) {

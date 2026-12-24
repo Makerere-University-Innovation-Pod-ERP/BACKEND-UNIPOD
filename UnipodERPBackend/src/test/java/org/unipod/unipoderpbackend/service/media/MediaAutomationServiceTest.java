@@ -23,6 +23,7 @@ import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
 import org.unipod.unipoderpbackend.repository.operations.MediaRequestRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditService;
 import org.unipod.unipoderpbackend.service.notification.NotificationService;
+import org.unipod.unipoderpbackend.service.notification.StandardNotifications;
 
 class MediaAutomationServiceTest {
     private static final Instant NOW = Instant.parse("2026-12-10T12:00:00Z");
@@ -34,12 +35,12 @@ class MediaAutomationServiceTest {
     private final ServiceRequestProgress progress = mock(ServiceRequestProgress.class);
     private final NotificationService notifications = mock(NotificationService.class);
     private final MediaAutomationService service = new MediaAutomationService(
-            requests, audit, progress, notifications, Clock.fixed(NOW, ZoneOffset.UTC));
+            requests, audit, progress, new StandardNotifications(notifications), Clock.fixed(NOW, ZoneOffset.UTC));
 
     @Test
     void promotesDueScheduledRequestToInProduction() {
         MediaRequest request = scheduledRequest();
-        when(requests.findDueScheduledIds(NOW)).thenReturn(List.of(REQUEST_ID));
+        when(requests.findDueScheduledIds(eq(NOW), any())).thenReturn(List.of(REQUEST_ID));
         when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
 
         int promoted = service.promoteDueScheduled();
@@ -81,7 +82,7 @@ class MediaAutomationServiceTest {
     void sendsUpcomingReminderOnceAndPersistsMarker() {
         MediaRequest request = scheduledRequest();
         request.assign(null, "grace@example.test", NOW.plusSeconds(600), "Shoot", NOW.minusSeconds(100));
-        when(requests.findReminderDueIds(eq(NOW), any())).thenReturn(List.of(REQUEST_ID));
+        when(requests.findReminderDueIds(eq(NOW), any(), any())).thenReturn(List.of(REQUEST_ID));
         when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
 
         int reminded = service.remindUpcoming();

@@ -6,6 +6,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -68,7 +69,7 @@ public interface MediaRequestRepository extends JpaRepository<MediaRequest, UUID
               and m.scheduledAt <= :now
             order by m.scheduledAt asc, m.id asc
             """)
-    List<UUID> findDueScheduledIds(@Param("now") Instant now);
+    List<UUID> findDueScheduledIds(@Param("now") Instant now, Limit limit);
 
     @Query("""
             select m.id from MediaRequest m
@@ -79,7 +80,7 @@ public interface MediaRequestRepository extends JpaRepository<MediaRequest, UUID
               and m.scheduledAt <= :until
             order by m.scheduledAt asc, m.id asc
             """)
-    List<UUID> findReminderDueIds(@Param("now") Instant now, @Param("until") Instant until);
+    List<UUID> findReminderDueIds(@Param("now") Instant now, @Param("until") Instant until, Limit limit);
 
     @Query("""
             select m.id from MediaRequest m
@@ -89,5 +90,5 @@ public interface MediaRequestRepository extends JpaRepository<MediaRequest, UUID
               and m.overdueReminderSentAt is null
             order by m.slaDueAt asc, m.id asc
             """)
-    List<UUID> findOverdueSlaIds(@Param("now") Instant now);
+    List<UUID> findOverdueSlaIds(@Param("now") Instant now, Limit limit);
 }

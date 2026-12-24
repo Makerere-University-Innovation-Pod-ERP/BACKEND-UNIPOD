@@ -1,5 +1,6 @@
 package org.unipod.unipoderpbackend.service.operations;
 
+import org.unipod.unipoderpbackend.service.notification.StandardNotifications;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
@@ -41,14 +42,15 @@ class MediaRequestServiceForwardedBriefTest {
             mock(SubmissionRepository.class),
             mock(CaseFileService.class),
             mock(DepartmentOrderRepository.class),
-            mock(NotificationService.class),
+            new StandardNotifications(mock(NotificationService.class)),
             mock(AuditTrail.class),
             Clock.fixed(NOW, ZoneOffset.UTC),
             mock(PriceListItemRepository.class),
             mock(PriceListService.class),
             departments,
             mock(org.unipod.unipoderpbackend.service.media.ServiceRequestProgress.class),
-            mock(org.unipod.unipoderpbackend.service.media.MediaDeliveryPayload.class));
+            mock(org.unipod.unipoderpbackend.service.media.MediaDeliveryPayload.class),
+            mock(org.unipod.unipoderpbackend.service.media.MediaPaymentSchedulingService.class));
 
     @Test
     void forwardingAServiceBriefToMultimediaCreatesARequestedBoardItem() {

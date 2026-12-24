@@ -1,5 +1,6 @@
 package org.unipod.unipoderpbackend.service.operations;
 
+import org.unipod.unipoderpbackend.service.notification.StandardNotifications;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -61,14 +62,15 @@ class MediaRequestServiceTest {
             submissions,
             caseFiles,
             mock(DepartmentOrderRepository.class),
-            mock(NotificationService.class),
+            new StandardNotifications(mock(NotificationService.class)),
             mock(AuditTrail.class),
             Clock.fixed(NOW, ZoneOffset.UTC),
             priceListItems,
             priceList,
             departments,
             mock(org.unipod.unipoderpbackend.service.media.ServiceRequestProgress.class),
-            mock(org.unipod.unipoderpbackend.service.media.MediaDeliveryPayload.class)
+            mock(org.unipod.unipoderpbackend.service.media.MediaDeliveryPayload.class),
+            mock(org.unipod.unipoderpbackend.service.media.MediaPaymentSchedulingService.class)
     );
 
     @Test

@@ -15810,6 +15810,11 @@ components:
           - MEDIA_SCHEDULE_REMINDER
           - MEDIA_SCHEDULE_OVERAGE
           - MEDIA_SCHEDULE_OVERDUE
+          - MEDIA_QUOTED
+          - MEDIA_SCHEDULED
+          - MEDIA_COMPLETED
+          - CONTRACT_SIGNED
+          - MILESTONE_DUE
         title:
           type: string
         body:

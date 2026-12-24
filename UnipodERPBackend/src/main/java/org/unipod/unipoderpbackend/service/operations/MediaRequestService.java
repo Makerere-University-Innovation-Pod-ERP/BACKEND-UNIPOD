@@ -23,8 +23,6 @@ import org.unipod.unipoderpbackend.model.operations.DepartmentOrder;
 import org.unipod.unipoderpbackend.model.media.MediaBoardStatus;
 import org.unipod.unipoderpbackend.repository.operations.DepartmentOrderRepository;
 import org.unipod.unipoderpbackend.repository.operations.DepartmentLookup;
-import org.unipod.unipoderpbackend.model.notification.NotificationEvent;
-import org.unipod.unipoderpbackend.model.notification.NotificationType;
 import org.unipod.unipoderpbackend.model.operations.MediaRequest;
 import org.unipod.unipoderpbackend.model.finance.InvoiceSourceType;
 import org.unipod.unipoderpbackend.model.finance.PriceItemStatus;
@@ -38,10 +36,11 @@ import org.unipod.unipoderpbackend.repository.operations.MediaRequestRepository;
 import org.unipod.unipoderpbackend.repository.finance.PriceListItemRepository;
 import org.unipod.unipoderpbackend.repository.submission.SubmissionRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
-import org.unipod.unipoderpbackend.service.notification.NotificationService;
+import org.unipod.unipoderpbackend.service.notification.StandardNotifications;
 import org.unipod.unipoderpbackend.service.submission.CaseFileService;
 import org.unipod.unipoderpbackend.service.finance.PriceListService;
 import org.unipod.unipoderpbackend.service.media.MediaDeliveryPayload;
+import org.unipod.unipoderpbackend.service.media.MediaPaymentSchedulingService;
 import org.unipod.unipoderpbackend.service.media.ServiceRequestProgress;
 
 @Service
@@ -52,7 +51,7 @@ public class MediaRequestService {
     private final SubmissionRepository submissions;
     private final CaseFileService caseFiles;
     private final DepartmentOrderRepository orders;
-    private final NotificationService notifications;
+    private final StandardNotifications notifications;
     private final AuditTrail auditTrail;
     private final Clock clock;
     private final PriceListItemRepository priceListItems;
@@ -60,14 +59,16 @@ public class MediaRequestService {
     private final DepartmentLookup departments;
     private final ServiceRequestProgress progress;
     private final MediaDeliveryPayload deliveryPayload;
+    private final MediaPaymentSchedulingService scheduling;
 
     public MediaRequestService(MediaRequestRepository mediaRequests, SubmissionRepository submissions,
                                CaseFileService caseFiles, DepartmentOrderRepository orders,
-                               NotificationService notifications, AuditTrail auditTrail, Clock clock,
+                               StandardNotifications notifications, AuditTrail auditTrail, Clock clock,
                                PriceListItemRepository priceListItems, PriceListService priceList,
                                DepartmentLookup departments,
                                ServiceRequestProgress progress,
-                               MediaDeliveryPayload deliveryPayload) {
+                               MediaDeliveryPayload deliveryPayload,
+                               MediaPaymentSchedulingService scheduling) {
         this.mediaRequests = mediaRequests; this.submissions = submissions; this.caseFiles = caseFiles;
         this.orders = orders; this.notifications = notifications;
         this.auditTrail = auditTrail; this.clock = clock;
@@ -76,6 +77,7 @@ public class MediaRequestService {
         this.departments = departments;
         this.progress = progress;
         this.deliveryPayload = deliveryPayload;
+        this.scheduling = scheduling;
     }
 
     @Transactional
@@ -201,16 +203,19 @@ public class MediaRequestService {
                         InvoiceSourceType.REQUEST, mediaRequest.getId().toString(), actor);
         Instant now = clock.instant();
         mediaRequest.quote(item.getId(), item.getPriceUgx(), invoice == null ? null : invoice.id(), now);
+        boolean free = item.getPriceUgx() == 0;
+        scheduling.applyQuotePolicy(mediaRequest, free);
         mediaRequests.saveAndFlush(mediaRequest);
         auditTrail.record(actor, "media_request.quoted", "media_request", mediaRequest.getId(), null,
                 AuditTrail.details(
                         "priceListItemId", item.getId().toString(),
                         "amountUgx", item.getPriceUgx(),
-                        "paymentExempt", item.getPriceUgx() == 0));
+                        "paymentExempt", free));
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("request", toResponse(mediaRequest));
         response.put("invoice", invoice);
-        response.put("paymentStatus", item.getPriceUgx() == 0 ? "FREE" : "AWAITING_PROOF");
+        response.put("paymentStatus", free ? "FREE" : "AWAITING_PROOF");
+        notifications.mediaQuoted(mediaRequest, item.getPriceUgx());
         return response;
     }
 
@@ -273,7 +278,7 @@ public class MediaRequestService {
             briefStatus = s.getStage().name();
             boardCardSubmissionId = s.getId();
         }
-        notifySubmitter(mr.getSubmitterId(), mr, request.note_to_submitter());
+        notifications.mediaDelivered(mr, request.note_to_submitter());
         auditTrail.record(actor, "media_request.delivered", "media_request", mr.getId(), null,
                 AuditTrail.details("status", mr.getStatus(), "deliveredAt", now.toString()));
         Map<String, Object> out = toResponse(mr);
@@ -312,6 +317,7 @@ public class MediaRequestService {
                     authentication
             );
         }
+        notifications.mediaCompleted(mr);
         String actor = authentication.getName();
         auditTrail.record(actor, "media_request.completed", "media_request", mr.getId(),
                 AuditTrail.details("status", "DELIVERED"),
@@ -335,14 +341,6 @@ public class MediaRequestService {
         }
         out.put("deliveryPayload", deliveryPayload.read(mr));
         return out;
-    }
-
-    private void notifySubmitter(String submitterId, MediaRequest mr, String note) {
-        if (submitterId == null || !EMAIL_IDENTITY.matcher(submitterId).matches()) return;
-        notifications.publish(new NotificationEvent(NotificationType.MEDIA_DELIVERED,
-                Set.of(submitterId), "Media delivery: " + mr.getCode(),
-                note == null || note.isBlank() ? "Your media request has been delivered." : note,
-                "media_request", mr.getId()));
     }
 
     private static boolean sameIdentity(String first, String second) {
