@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
+import org.unipod.unipoderpbackend.model.notification.NotificationEntityTypes;
 import org.unipod.unipoderpbackend.model.notification.NotificationEvent;
 import org.unipod.unipoderpbackend.model.notification.NotificationType;
 import org.unipod.unipoderpbackend.model.operations.MediaRequest;
@@ -87,6 +88,25 @@ public class StandardNotifications {
     public void contractSigned(UUID contractId, String code, String title, Collection<String> recipients) {
         publish(NotificationType.CONTRACT_SIGNED, recipients(recipients.toArray(String[]::new)),
                 "Contract signed: " + code, title + " has been signed.", CONTRACT, contractId);
+    }
+
+    public void contractStarted(UUID contractId, String code, String title, Collection<String> recipients) {
+        publish(NotificationType.CONTRACT_STARTED, recipients(recipients.toArray(String[]::new)),
+                "Contract in progress: " + code, "Work under " + title + " has started.", CONTRACT, contractId);
+    }
+
+    public void contractCompleted(UUID contractId, String code, String title, Collection<String> recipients) {
+        publish(NotificationType.CONTRACT_COMPLETED, recipients(recipients.toArray(String[]::new)),
+                "Contract completed: " + code, title + " is complete.", CONTRACT, contractId);
+    }
+
+    /** Sent once to a requester shortly before their approved booking begins. */
+    public void bookingReminder(UUID bookingId, String reference, String facility, Instant startsAt,
+                                String requester) {
+        publish(NotificationType.BOOKING_REMINDER, recipients(requester),
+                "Booking starting soon: " + reference,
+                "Your booking for " + facility + " starts at " + startsAt + ".",
+                NotificationEntityTypes.BOOKING, bookingId);
     }
 
     public void milestoneDue(UUID contractId, String code, String milestone, LocalDate dueOn,

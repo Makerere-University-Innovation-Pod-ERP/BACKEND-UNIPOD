@@ -120,6 +120,32 @@ class StandardNotificationsTest {
     }
 
     @Test
+    void contractStartedAndCompletedUseTheirOwnTypes() {
+        UUID contractId = UUID.randomUUID();
+
+        notifications.contractStarted(contractId, "CTR-1", "Studio hire", List.of("a@example.test"));
+        notifications.contractCompleted(contractId, "CTR-1", "Studio hire", List.of("a@example.test"));
+
+        ArgumentCaptor<NotificationEvent> events = ArgumentCaptor.forClass(NotificationEvent.class);
+        verify(notificationService, org.mockito.Mockito.times(2)).publish(events.capture());
+        assertEquals(NotificationType.CONTRACT_STARTED, events.getAllValues().get(0).type());
+        assertEquals(NotificationType.CONTRACT_COMPLETED, events.getAllValues().get(1).type());
+    }
+
+    @Test
+    void bookingReminderLinksToTheBooking() {
+        UUID bookingId = UUID.randomUUID();
+
+        notifications.bookingReminder(bookingId, "BKG-1", "Podcast studio", NOW, "owner@example.test");
+
+        NotificationEvent event = published();
+        assertEquals(NotificationType.BOOKING_REMINDER, event.type());
+        assertEquals("booking", event.entityType());
+        assertEquals(bookingId, event.entityId());
+        assertEquals(Set.of("owner@example.test"), event.recipients());
+    }
+
+    @Test
     void milestoneDueStatesTheDate() {
         notifications.milestoneDue(UUID.randomUUID(), "CTR-1", "Deposit", LocalDate.parse("2026-12-30"),
                 List.of("a@example.test"));

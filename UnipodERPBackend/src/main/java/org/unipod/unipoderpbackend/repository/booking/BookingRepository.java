@@ -16,6 +16,17 @@ import org.unipod.unipoderpbackend.model.booking.Booking;
 import org.unipod.unipoderpbackend.model.booking.BookingStatus;
 
 public interface BookingRepository extends JpaRepository<Booking, UUID> {
+    /** Approved bookings starting within the window that have not been reminded yet (ix_bookings_reminder_due). */
+    @Query("""
+            select b.id from Booking b
+            where b.status = org.unipod.unipoderpbackend.model.booking.BookingStatus.APPROVED
+              and b.reminderSentAt is null
+              and b.startsAt > :now and b.startsAt <= :until
+            order by b.startsAt asc, b.id asc
+            """)
+    java.util.List<UUID> findReminderDueIds(
+            @Param("now") Instant now, @Param("until") Instant until, org.springframework.data.domain.Limit limit);
+
     @Override
     @EntityGraph(attributePaths = "facility")
     Optional<Booking> findById(UUID id);

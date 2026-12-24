@@ -37,6 +37,11 @@ public class MediaContract {
     private String signedBy;
     @Column(name = "signed_at")
     private Instant signedAt;
+    @Column(name = "client_email", length = 254)
+    private String clientEmail;
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "milestone_reminders_sent", nullable = false, columnDefinition = "jsonb")
+    private String milestoneRemindersSent = "[]";
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "assigned_staff", nullable = false, columnDefinition = "jsonb")
     private String assignedStaff = "[]";
@@ -63,6 +68,17 @@ public class MediaContract {
         this.milestonePaymentDates = milestonePaymentDates == null ? "[]" : milestonePaymentDates;
         this.signedContractDocId = signedContractDocId; this.assignedStaff = assignedStaff == null ? "[]" : assignedStaff;
         this.createdBy = createdBy; this.createdAt = now; this.updatedAt = now;
+    }
+    public String getClientEmail() { return clientEmail; }
+    public String getMilestoneRemindersSent() { return milestoneRemindersSent; }
+    /** Sets or clears the client contact that status and milestone notifications go to. */
+    public void setClientEmail(String clientEmail, Instant now) {
+        this.clientEmail = clientEmail == null || clientEmail.isBlank() ? null : clientEmail.strip();
+        this.updatedAt = now;
+    }
+    public void setMilestoneRemindersSent(String sent, Instant now) {
+        this.milestoneRemindersSent = sent;
+        this.updatedAt = now;
     }
     public void setInvoiceIds(String invoiceIds, Instant now) { this.invoiceIds = invoiceIds == null ? "[]" : invoiceIds; this.updatedAt = now; }
     public void assertEditable() {
