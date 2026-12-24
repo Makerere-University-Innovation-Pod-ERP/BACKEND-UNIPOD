@@ -95,6 +95,9 @@ public class Booking {
     @Column(name = "return_notes", length = 2000)
     private String returnNotes;
 
+    @Column(name = "reminder_sent_at")
+    private Instant reminderSentAt;
+
     protected Booking() {
     }
 
@@ -258,6 +261,15 @@ public class Booking {
 
     public String getPurpose() {
         return purpose;
+    }
+
+    public Instant getReminderSentAt() {
+        return reminderSentAt;
+    }
+
+    /** Records that the "starting soon" reminder went out, so the sweep never repeats it. */
+    public void markReminderSent(Instant now) {
+        this.reminderSentAt = now;
     }
 
     public Instant getStartsAt() {

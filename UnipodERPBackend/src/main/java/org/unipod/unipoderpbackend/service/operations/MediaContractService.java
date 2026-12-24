@@ -32,6 +32,7 @@ import org.unipod.unipoderpbackend.model.operations.MediaContractStatus;
 import org.unipod.unipoderpbackend.repository.operations.MediaContractDocumentRepository;
 import org.unipod.unipoderpbackend.repository.operations.MediaContractRepository;
 import org.unipod.unipoderpbackend.service.audit.AuditTrail;
+import org.unipod.unipoderpbackend.service.notification.StandardNotifications;
 import org.unipod.unipoderpbackend.service.finance.InvoiceService;
 import org.unipod.unipoderpbackend.service.storage.DocumentStorage;
 
@@ -52,19 +53,21 @@ public class MediaContractService {
     private final MediaContractDocumentRepository contractDocuments;
     private final InvoiceService invoices;
     private final AuditTrail auditTrail;
+    private final StandardNotifications notifications;
     private final DocumentStorage storage;
     private final ObjectMapper mapper;
     private final Clock clock;
     private final long maxFileSize;
     public MediaContractService(MediaContractRepository contracts, MediaContractDocumentRepository contractDocuments,
-                                InvoiceService invoices, AuditTrail auditTrail, DocumentStorage storage,
+                                InvoiceService invoices, AuditTrail auditTrail, StandardNotifications notifications,
+                                DocumentStorage storage,
                                 ObjectMapper mapper, Clock clock,
                                 @Value("${storage.s3.max-file-size}") long maxFileSize) {
         if (maxFileSize <= 0) {
             throw new IllegalStateException("The storage file size limit must be greater than zero.");
         }
         this.contracts = contracts; this.contractDocuments = contractDocuments; this.invoices = invoices;
-        this.auditTrail = auditTrail; this.storage = storage; this.mapper = mapper; this.clock = clock;
+        this.auditTrail = auditTrail; this.notifications = notifications; this.storage = storage; this.mapper = mapper; this.clock = clock;
         this.maxFileSize = maxFileSize;
     }
 
@@ -95,6 +98,7 @@ public class MediaContractService {
                 request.event_date(), clean(request.venue()), request.agreed_price(),
                 request.currency(), milestones,
                 null, staff, actor, now);
+        c.setClientEmail(request.customer_email(), now);
         contracts.saveAndFlush(c);
         if (Boolean.TRUE.equals(request.generate_invoices())) {
             if (!"UGX".equalsIgnoreCase(c.getCurrency())) {
@@ -132,6 +136,9 @@ public class MediaContractService {
                 ? contract.getSignedContractDocId() : request.signed_contract_doc_id();
         contract.updateDetails(request.client(), request.event_name(), request.event_date(), request.venue(),
                 request.agreed_price(), request.currency(), milestones, documentId, staff, clock.instant());
+        if (request.customer_email() != null) {
+            contract.setClientEmail(request.customer_email(), clock.instant());
+        }
         contracts.saveAndFlush(contract);
         auditTrail.record(actor, "media_contract.updated", "media_contract", contract.getId(),
                 AuditTrail.details("client", previousClient, "eventName", previousEvent),
@@ -175,6 +182,7 @@ public class MediaContractService {
         auditTrail.record(actor, "media_contract.status_changed", "media_contract", contract.getId(),
                 AuditTrail.details("status", previous),
                 AuditTrail.details("status", contract.getStatus()));
+        notifyStatus(contract);
         return toResponse(contract, true);
     }
 
@@ -206,6 +214,7 @@ public class MediaContractService {
             auditTrail.record(actor, "media_contract.signed", "media_contract", contract.getId(),
                     AuditTrail.details("status", "DRAFT"),
                     AuditTrail.details("status", contract.getStatus(), "documentId", document.getId()));
+            notifyStatus(contract);
             return toDocumentResponse(contract.getId(), document);
         } catch (RuntimeException exception) {
             deleteAfterFailure(reference, exception);
@@ -266,12 +275,45 @@ public class MediaContractService {
         c.setInvoiceIds(writeJson(ids), clock.instant());
     }
 
+    /** Tells the assigned staff and the client when a contract is signed, starts or completes. */
+    private void notifyStatus(MediaContract contract) {
+        List<String> recipients = ContractRecipients.of(contract, mapper);
+        String title = contract.getEventName();
+        switch (contract.getStatus()) {
+            case "SIGNED" -> notifications.contractSigned(contract.getId(), contract.getCode(), title, recipients);
+            case "IN_PROGRESS" -> notifications.contractStarted(contract.getId(), contract.getCode(), title, recipients);
+            case "COMPLETED" -> notifications.contractCompleted(contract.getId(), contract.getCode(), title, recipients);
+            default -> { }
+        }
+    }
+
+    private Map<String, Object> milestoneCheck(MediaContract contract) {
+        JsonNode node;
+        try {
+            node = mapper.readTree(contract.getMilestonePaymentDates());
+        } catch (RuntimeException exception) {
+            node = null;
+        }
+        var check = ContractMilestones.check(ContractMilestones.parse(node), contract.getAgreedPrice());
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("scheduledTotal", check.scheduledTotal());
+        result.put("agreedPrice", check.agreedPrice());
+        result.put("overScheduled", check.overScheduled());
+        result.put("overBy", check.overBy());
+        result.put("message", check.overScheduled()
+                ? "The payment milestones add up to " + check.overBy() + " more than the agreed price."
+                : null);
+        return result;
+    }
+
     private Map<String, Object> toResponse(MediaContract c, boolean includeDocument) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("id", c.getId()); m.put("code", c.getCode()); m.put("client", c.getClient());
         m.put("eventName", c.getEventName()); m.put("eventDate", c.getEventDate()); m.put("venue", c.getVenue());
         m.put("agreedPrice", c.getAgreedPrice()); m.put("currency", c.getCurrency());
         m.put("milestonePaymentDates", readJson(c.getMilestonePaymentDates()));
+        m.put("milestoneCheck", milestoneCheck(c));
+        m.put("clientEmail", c.getClientEmail());
         m.put("signedContractDocId", c.getSignedContractDocId());
         m.put("signedBy", c.getSignedBy());
         m.put("signedAt", c.getSignedAt());
