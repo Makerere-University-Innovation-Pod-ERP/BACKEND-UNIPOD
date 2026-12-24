@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -144,7 +145,7 @@ class MediaPaymentSchedulingServiceTest {
     void sweepsAllAndOnlyOverdueRequests() {
         MediaRequest request = requested();
         request.autoSchedule(DEPARTMENT_EMAIL, NOW.minus(Duration.ofDays(2)), Duration.ofDays(1));
-        when(requests.findOverdueSlaIds(NOW)).thenReturn(List.of(REQUEST_ID));
+        when(requests.findOverdueSlaIds(eq(NOW), any())).thenReturn(List.of(REQUEST_ID));
         when(requests.findByIdForUpdate(REQUEST_ID)).thenReturn(Optional.of(request));
 
         assertEquals(1, service("", 1).sendOverdueReminders());

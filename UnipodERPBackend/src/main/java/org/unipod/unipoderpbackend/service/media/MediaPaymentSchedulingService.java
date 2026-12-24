@@ -9,6 +9,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.model.audit.AuditEvent;
@@ -26,7 +27,7 @@ import org.unipod.unipoderpbackend.service.notification.StandardNotifications;
 @Service
 public class MediaPaymentSchedulingService {
     private static final Logger log = LoggerFactory.getLogger(MediaPaymentSchedulingService.class);
-    private static final int BATCH_LIMIT = 100;
+    private static final Limit BATCH = Limit.of(100);
     private static final String ENTITY = "media_request";
 
     private final MediaRequestRepository requests;
@@ -108,19 +109,14 @@ public class MediaPaymentSchedulingService {
     /** Scans for open requests whose SLA elapsed, publishing one overdue notification each. */
     public int sendOverdueReminders() {
         Instant now = clock.instant();
-        List<UUID> ids = requests.findOverdueSlaIds(now);
-        if (ids.isEmpty()) {
-            return 0;
-        }
         int sent = 0;
-        int limit = Math.min(ids.size(), BATCH_LIMIT);
-        for (int i = 0; i < limit; i++) {
+        for (UUID id : requests.findOverdueSlaIds(now, BATCH)) {
             try {
-                if (markOverdueOne(ids.get(i), now)) {
+                if (markOverdueOne(id, now)) {
                     sent++;
                 }
             } catch (Exception ex) {
-                log.warn("Media overdue reminder skipped request {}: {}", ids.get(i), ex.getMessage());
+                log.warn("Media overdue reminder skipped request {}: {}", id, ex.getMessage());
             }
         }
         return sent;

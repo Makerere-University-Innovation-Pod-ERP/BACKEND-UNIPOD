@@ -72,6 +72,19 @@ class StandardNotificationsTest {
     }
 
     @Test
+    void startingSoonReachesSubmitterAndAssigneeWithTheStartTime() {
+        MediaRequest request = request("owner@example.test");
+        request.assignIfUnowned("producer@example.test", NOW);
+
+        notifications.mediaStartingSoon(request, NOW.plusSeconds(900));
+
+        NotificationEvent event = published();
+        assertEquals(NotificationType.MEDIA_SCHEDULE_REMINDER, event.type());
+        assertEquals(Set.of("owner@example.test", "producer@example.test"), event.recipients());
+        assertEquals(true, event.body().contains(NOW.plusSeconds(900).toString()));
+    }
+
+    @Test
     void completedGoesToTheSubmitter() {
         notifications.mediaCompleted(request("owner@example.test"));
 

@@ -1,5 +1,6 @@
 package org.unipod.unipoderpbackend.service.notification;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -46,6 +47,14 @@ public class StandardNotifications {
                 "Media request scheduled: " + request.getCode(),
                 "Work on " + request.getTitle() + " is scheduled"
                         + (request.getSlaDueAt() == null ? "." : "; the SLA deadline is " + request.getSlaDueAt() + "."),
+                MEDIA_REQUEST, request.getId());
+    }
+
+    /** The "starting soon" reminder, sent once before a scheduled request begins. */
+    public void mediaStartingSoon(MediaRequest request, Instant startsAt) {
+        publish(NotificationType.MEDIA_SCHEDULE_REMINDER, recipients(request.getSubmitterId(), request.getAssignee()),
+                "Media request starting soon: " + request.getCode(),
+                "Scheduled media work starts at " + startsAt + ". Please be ready.",
                 MEDIA_REQUEST, request.getId());
     }
 
