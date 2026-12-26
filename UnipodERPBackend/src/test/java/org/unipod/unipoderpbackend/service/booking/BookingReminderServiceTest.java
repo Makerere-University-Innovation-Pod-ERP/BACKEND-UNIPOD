@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.unipod.unipoderpbackend.model.booking.Booking;
 import org.unipod.unipoderpbackend.model.booking.BookingStatus;
 import org.unipod.unipoderpbackend.model.booking.Facility;
@@ -29,8 +30,9 @@ class BookingReminderServiceTest {
 
     private final BookingRepository bookings = mock(BookingRepository.class);
     private final StandardNotifications notifications = mock(StandardNotifications.class);
+    private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final BookingReminderService service =
-            new BookingReminderService(bookings, notifications, Clock.fixed(NOW, ZoneOffset.UTC), 60);
+            new BookingReminderService(bookings, notifications, Clock.fixed(NOW, ZoneOffset.UTC), 60, transactions);
 
     private Booking booking(BookingStatus status, Instant startsAt, Instant reminderSentAt) {
         Booking booking = mock(Booking.class);
@@ -83,5 +85,19 @@ class BookingReminderServiceTest {
         booking(BookingStatus.APPROVED, NOW.plusSeconds(1800), null);
 
         assertEquals(1, service.sendDueReminders());
+    }
+
+    @Test
+    void everyReminderRunsInsideItsOwnTransaction() {
+        // remindOne locks the booking row and publishes a notification, both of which need a transaction. Calling it
+        // straight from the sweep bypasses @Transactional, so the sweep must open the transaction itself.
+        Booking due = booking(BookingStatus.APPROVED, NOW.plusSeconds(1800), null);
+        when(bookings.findReminderDueIds(any(), any(), any())).thenReturn(List.of(BOOKING_ID));
+        when(bookings.findByIdForUpdate(BOOKING_ID)).thenReturn(Optional.of(due));
+
+        assertEquals(1, service.sendDueReminders());
+
+        verify(transactions).getTransaction(any());
+        verify(transactions).commit(any());
     }
 }

@@ -9,7 +9,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.unipod.unipoderpbackend.model.booking.Booking;
 import org.unipod.unipoderpbackend.model.booking.BookingStatus;
 import org.unipod.unipoderpbackend.repository.booking.BookingRepository;
@@ -28,16 +29,19 @@ public class BookingReminderService {
     private final StandardNotifications notifications;
     private final Clock clock;
     private final Duration lead;
+    private final TransactionTemplate transaction;
 
     public BookingReminderService(
             BookingRepository bookings,
             StandardNotifications notifications,
             Clock clock,
-            @Value("${booking.reminder.lead-minutes:60}") long leadMinutes) {
+            @Value("${booking.reminder.lead-minutes:60}") long leadMinutes,
+            PlatformTransactionManager transactionManager) {
         this.bookings = bookings;
         this.notifications = notifications;
         this.clock = clock;
         this.lead = Duration.ofMinutes(leadMinutes);
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     /** One sweep; returns how many reminders were sent. Safe to run repeatedly. */
@@ -46,7 +50,7 @@ public class BookingReminderService {
         int sent = 0;
         for (UUID id : bookings.findReminderDueIds(now, now.plus(lead), BATCH)) {
             try {
-                if (remindOne(id, now)) {
+                if (Boolean.TRUE.equals(transaction.execute(status -> remindOne(id, now)))) {
                     sent++;
                 }
             } catch (RuntimeException exception) {
@@ -56,8 +60,8 @@ public class BookingReminderService {
         return sent;
     }
 
-    @Transactional
-    public boolean remindOne(UUID id, Instant now) {
+    /** Runs inside the transaction the sweep opens for each booking (a self-call would bypass @Transactional). */
+    boolean remindOne(UUID id, Instant now) {
         Booking booking = bookings.findByIdForUpdate(id).orElse(null);
         if (booking == null || booking.getStatus() != BookingStatus.APPROVED || booking.getReminderSentAt() != null
                 || !booking.getStartsAt().isAfter(now) || booking.getStartsAt().isAfter(now.plus(lead))) {

@@ -14,6 +14,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Transactional;
 import org.unipod.unipoderpbackend.model.finance.InvoiceStatus;
 import org.unipod.unipoderpbackend.model.operations.MediaContract;
@@ -39,6 +41,7 @@ public class MediaContractMilestoneReminders {
     private final ObjectMapper mapper;
     private final Clock clock;
     private final long leadDays;
+    private final TransactionTemplate transaction;
 
     public MediaContractMilestoneReminders(
             MediaContractRepository contracts,
@@ -46,13 +49,15 @@ public class MediaContractMilestoneReminders {
             StandardNotifications notifications,
             ObjectMapper mapper,
             Clock clock,
-            @Value("${media.contracts.milestone-reminder-lead-days:3}") long leadDays) {
+            @Value("${media.contracts.milestone-reminder-lead-days:3}") long leadDays,
+            PlatformTransactionManager transactionManager) {
         this.contracts = contracts;
         this.invoices = invoices;
         this.notifications = notifications;
         this.mapper = mapper;
         this.clock = clock;
         this.leadDays = leadDays;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     /** One sweep over signed and running contracts; returns how many reminders were sent. */
@@ -60,7 +65,7 @@ public class MediaContractMilestoneReminders {
         int sent = 0;
         for (UUID id : contracts.findOpenIds(BATCH)) {
             try {
-                sent += remindContract(id);
+                sent += transaction.execute(status -> remindContract(id));
             } catch (RuntimeException exception) {
                 log.warn("Milestone reminders skipped contract {}: {}", id, exception.getMessage());
             }
@@ -68,8 +73,8 @@ public class MediaContractMilestoneReminders {
         return sent;
     }
 
-    @Transactional
-    public int remindContract(UUID id) {
+    /** Runs inside the transaction the sweep opens for each contract (a self-call would bypass @Transactional). */
+    int remindContract(UUID id) {
         MediaContract contract = contracts.findByIdForUpdate(id).orElse(null);
         if (contract == null || !("SIGNED".equals(contract.getStatus()) || "IN_PROGRESS".equals(contract.getStatus()))) {
             return 0;

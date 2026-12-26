@@ -11,7 +11,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.unipod.unipoderpbackend.model.audit.AuditEvent;
 import org.unipod.unipoderpbackend.model.auth.ApiUserRole;
 import org.unipod.unipoderpbackend.model.authorization.Actor;
@@ -38,18 +39,21 @@ public class MediaAutomationService {
     private final ServiceRequestProgress progress;
     private final StandardNotifications notifications;
     private final Clock clock;
+    private final TransactionTemplate transaction;
 
     public MediaAutomationService(
             MediaRequestRepository requests,
             AuditService audit,
             ServiceRequestProgress progress,
             StandardNotifications notifications,
-            Clock clock) {
+            Clock clock,
+            PlatformTransactionManager transactionManager) {
         this.requests = requests;
         this.audit = audit;
         this.progress = progress;
         this.notifications = notifications;
         this.clock = clock;
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     /** Promotes due SCHEDULED requests to IN_PRODUCTION. Safe to run repeatedly. */
@@ -58,7 +62,7 @@ public class MediaAutomationService {
         int promoted = 0;
         for (UUID id : requests.findDueScheduledIds(now, BATCH)) {
             try {
-                if (promoteOne(id, now)) {
+                if (Boolean.TRUE.equals(transaction.execute(status -> promoteOne(id, now)))) {
                     promoted++;
                 }
             } catch (Exception ex) {
@@ -74,7 +78,7 @@ public class MediaAutomationService {
         int reminded = 0;
         for (UUID id : requests.findReminderDueIds(now, now.plus(REMINDER_WINDOW), BATCH)) {
             try {
-                if (remindOne(id, now)) {
+                if (Boolean.TRUE.equals(transaction.execute(status -> remindOne(id, now)))) {
                     reminded++;
                 }
             } catch (Exception ex) {
@@ -84,8 +88,8 @@ public class MediaAutomationService {
         return reminded;
     }
 
-    @Transactional
-    public boolean promoteOne(UUID id, Instant now) {
+    /** Runs inside the transaction the sweep opens for each request (a self-call would bypass @Transactional). */
+    boolean promoteOne(UUID id, Instant now) {
         MediaRequest request = requests.findByIdForUpdate(id).orElse(null);
         if (request == null) {
             return false;
@@ -110,8 +114,7 @@ public class MediaAutomationService {
         return true;
     }
 
-    @Transactional
-    public boolean remindOne(UUID id, Instant now) {
+    boolean remindOne(UUID id, Instant now) {
         MediaRequest request = requests.findByIdForUpdate(id).orElse(null);
         if (request == null || !"SCHEDULED".equals(request.getStatus())) {
             return false;

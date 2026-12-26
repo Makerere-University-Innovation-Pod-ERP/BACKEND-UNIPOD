@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.mockito.ArgumentCaptor;
 import org.unipod.unipoderpbackend.model.finance.Invoice;
 import org.unipod.unipoderpbackend.model.finance.InvoiceStatus;
@@ -34,8 +35,9 @@ class MediaContractMilestoneRemindersTest {
     private final MediaContractRepository contracts = mock(MediaContractRepository.class);
     private final InvoiceRepository invoices = mock(InvoiceRepository.class);
     private final StandardNotifications notifications = mock(StandardNotifications.class);
+    private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final MediaContractMilestoneReminders reminders = new MediaContractMilestoneReminders(
-            contracts, invoices, notifications, JsonMapper.builder().build(), Clock.fixed(NOW, ZoneOffset.UTC), 3);
+            contracts, invoices, notifications, JsonMapper.builder().build(), Clock.fixed(NOW, ZoneOffset.UTC), 3, transactions);
 
     private MediaContract contract(String status, String milestones) {
         MediaContract contract = new MediaContract(CONTRACT_ID, "MCTR-2026-0001", "Acme", "Launch", LocalDate.parse("2027-01-30"),

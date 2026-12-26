@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.unipod.unipoderpbackend.model.media.MediaBoardStatus;
 import org.unipod.unipoderpbackend.model.operations.MediaRequest;
 import org.unipod.unipoderpbackend.model.submission.SubmissionStage;
@@ -34,8 +35,9 @@ class MediaAutomationServiceTest {
     private final AuditService audit = mock(AuditService.class);
     private final ServiceRequestProgress progress = mock(ServiceRequestProgress.class);
     private final NotificationService notifications = mock(NotificationService.class);
+    private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final MediaAutomationService service = new MediaAutomationService(
-            requests, audit, progress, new StandardNotifications(notifications), Clock.fixed(NOW, ZoneOffset.UTC));
+            requests, audit, progress, new StandardNotifications(notifications), Clock.fixed(NOW, ZoneOffset.UTC), transactions);
 
     @Test
     void promotesDueScheduledRequestToInProduction() {
