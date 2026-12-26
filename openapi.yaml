@@ -5693,6 +5693,66 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /operations/training/navi-feedback:
+    post:
+      tags:
+      - Training
+      operationId: reportNaviFeedback
+      x-required-roles:
+      - ADMINISTRATOR
+      - DEPARTMENT_COORDINATOR
+      - MULTIMEDIA_OFFICER
+      summary: Report phrases Navi could not understand
+      description: 'Opt-in reports from the availability assistant: what it could not understand, or what the officer
+        corrected. No name or email is stored, only the actor''s role. Up to 20 entries per call. Entries with an unknown
+        `outcome` (MISSED, CORRECTED) or `mode` (VOICE, TYPED) are skipped. Entries are deleted after 90 days.
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NaviFeedbackRequest'
+      responses:
+        '202':
+          description: Accepted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    get:
+      tags:
+      - Training
+      operationId: listNaviFeedback
+      x-required-roles:
+      - ADMINISTRATOR
+      summary: Review what Navi could not understand
+      description: Most recent reports first, so the language rules can be improved. `limit` defaults to 200 (max 500).
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          default: 200
+          maximum: 500
+      responses:
+        '200':
+          description: Recent Navi feedback
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/NaviFeedback'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /operations/training/instructor-availability:
     get:
       tags:
@@ -13617,6 +13677,71 @@ components:
           - string
           - 'null'
           format: date
+    NaviFeedbackRequest:
+      type: object
+      required:
+      - entries
+      properties:
+        entries:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            type: object
+            required:
+            - phrase
+            - outcome
+            - mode
+            properties:
+              phrase:
+                type: string
+                maxLength: 300
+              outcome:
+                type: string
+                enum: [MISSED, CORRECTED]
+              mode:
+                type: string
+                enum: [VOICE, TYPED]
+              expecting:
+                type: string
+                maxLength: 40
+                nullable: true
+              phase:
+                type: string
+                maxLength: 40
+                nullable: true
+              correction:
+                type: string
+                maxLength: 300
+                nullable: true
+    NaviFeedback:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        actorRole:
+          type: string
+        outcome:
+          type: string
+          enum: [MISSED, CORRECTED]
+        mode:
+          type: string
+          enum: [VOICE, TYPED]
+        expecting:
+          type: string
+          nullable: true
+        phase:
+          type: string
+          nullable: true
+        phrase:
+          type: string
+        correction:
+          type: string
+          nullable: true
     InstructorAvailabilityRequest:
       type: object
       additionalProperties: false
