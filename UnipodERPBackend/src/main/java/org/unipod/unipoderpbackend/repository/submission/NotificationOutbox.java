@@ -194,6 +194,34 @@ public class NotificationOutbox {
         recordPasswordLink("auth.password_reset", userId, email, setPasswordUrl, expiresAt, occurredAt);
     }
 
+    /** The emailed 6-digit code of a password reset (the code itself is only ever stored hashed elsewhere). */
+    public void recordPasswordResetCode(UUID userId, String email, String code, Instant expiresAt, Instant occurredAt) {
+        jdbcTemplate.update("""
+                INSERT INTO notification_outbox (
+                    id, aggregate_id, event_type, payload, occurred_at, next_attempt_at
+                )
+                VALUES (
+                    ?, ?, 'auth.password_reset_code',
+                    jsonb_build_object(
+                        'userId', ?::text,
+                        'notificationEmail', ?::text,
+                        'code', ?::text,
+                        'expiresAt', ?::text
+                    ),
+                    ?, ?
+                )
+                """,
+                UUID.randomUUID(),
+                userId,
+                userId.toString(),
+                email,
+                code,
+                expiresAt.toString(),
+                Timestamp.from(occurredAt),
+                Timestamp.from(occurredAt)
+        );
+    }
+
     private void recordPasswordLink(
             String eventType,
             UUID userId,

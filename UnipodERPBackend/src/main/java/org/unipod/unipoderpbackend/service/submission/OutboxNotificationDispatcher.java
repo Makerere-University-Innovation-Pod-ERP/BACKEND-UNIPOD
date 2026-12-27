@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.unipod.unipoderpbackend.service.notification.EmailSender;
+import org.unipod.unipoderpbackend.service.notification.PasswordResetEmail;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -46,7 +47,8 @@ public class OutboxNotificationDispatcher {
                     'submission.closed_with_reason',
                     'submission.rejected',
                     'auth.password_setup',
-                    'auth.password_reset'
+                    'auth.password_reset',
+                    'auth.password_reset_code'
                 )
                     AND published_at IS NULL
                     AND (locked_until IS NULL OR locked_until <= CURRENT_TIMESTAMP)
@@ -113,6 +115,7 @@ public class OutboxNotificationDispatcher {
 
     void dispatch(OutboxMessage event) {
         SimpleMailMessage message;
+        String html = null;
         try {
             JsonNode payload = objectMapper.readTree(event.payload());
             String recipient = required(payload, "notificationEmail");
@@ -145,6 +148,19 @@ public class OutboxNotificationDispatcher {
 
                         If you did not ask for this, you can ignore this email. Your password has not changed.
                         """.formatted(setPasswordUrl));
+            } else if ("auth.password_reset_code".equals(event.eventType())) {
+                String code = required(payload, "code");
+                html = PasswordResetEmail.html(code, 10);
+                message.setSubject("Your UNIPOD password reset code: " + code);
+                message.setText("""
+                        Someone asked to reset the password for your UNIPOD account.
+
+                        Your code is: %s
+
+                        Enter it on the sign-in page to choose a new password. It works once and expires in 10 minutes.
+
+                        If you did not ask for this, ignore this email. Your password has not changed.
+                        """.formatted(code));
             } else if (isSubmitterLifecycleEvent(event.eventType())) {
                 String caseCode = required(payload, "caseCode");
                 String subject = required(payload, "subject");
@@ -199,7 +215,11 @@ public class OutboxNotificationDispatcher {
         }
 
         try {
-            mailSender.send(message);
+            if (html == null) {
+                mailSender.send(message);
+            } else {
+                mailSender.send(message, html);
+            }
         } catch (MailException exception) {
             retry(event, exception);
             return;

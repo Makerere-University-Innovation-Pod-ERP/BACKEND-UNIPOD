@@ -62,6 +62,7 @@ public class SecurityConfiguration {
                                 "/auth/set-password",
                                 "/auth/signup",
                                 "/auth/forgot-password",
+                                "/auth/reset-password",
                                 "/auth/refresh",
                                 "/auth/logout",
                                 "/auth/passkeys/authentication/options",

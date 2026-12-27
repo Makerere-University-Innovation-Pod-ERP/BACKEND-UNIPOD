@@ -202,8 +202,38 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: More than 5 attempts from this address in 15 minutes
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '401':
           $ref: '#/components/responses/Unauthorized'
+  /auth/reset-password:
+    post:
+      tags:
+      - Authentication
+      operationId: resetPassword
+      x-required-roles: []
+      summary: Choose a new password with the emailed 6-digit code
+      description: 'Public endpoint. The code works once, expires after 10 minutes and is
+        cancelled after 5 wrong guesses. Any wrong, expired or used code (or unknown email)
+        returns the same 400. A successful call signs the account out everywhere.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '204':
+          description: Password changed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
   /auth/set-password:
     post:
       tags:
@@ -340,14 +370,17 @@ paths:
       - Authentication
       operationId: forgotPassword
       x-required-roles: []
-      summary: Email a one-time password reset link
-      description: 'Public endpoint [AU1]. Always returns 202, whether or not the email has an
+      summary: Email a 6-digit password reset code
+      description: 'Public endpoint [AU1]. Only an existing, active account can ask: any other email
+        returns 404. To limit probing, each client address and each email may ask at most 5 times
+        in 15 minutes (429), and an account gets at most one new code a minute (429). For an
+        active account, emails a 6-digit code (valid 10 minutes, replaces any earlier
 
-        account, so the response cannot be used to find out who is registered. For an
+        code, at most one new code a minute) to use with `POST /auth/reset-password`.
 
-        active account, emails a link for `POST /auth/set-password` that expires after
+        The code is never returned here. Administrators also get a PASSWORD_RESET_REQUESTED
 
-        one hour and replaces any earlier link.
+        notification showing it, to help someone who cannot read the email.
 
         '
       security: []
@@ -362,8 +395,16 @@ paths:
           description: Request accepted
         '400':
           $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: Too many requests from this address or for this email, or a code was just sent
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
   /auth/passkeys/registration/options:
     post:
       tags:
@@ -15548,6 +15589,27 @@ components:
           - 'null'
           maxLength: 2000
           description: Optional handover note recorded on the brief and in the stage history.
+    ResetPasswordRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - email
+      - code
+      - newPassword
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        code:
+          type: string
+          pattern: '^\s*\d{6}\s*$'
+          description: The 6-digit code from the reset email.
+        newPassword:
+          type: string
+          format: password
+          minLength: 12
+          maxLength: 72
     SetPasswordRequest:
       type: object
       additionalProperties: false
@@ -16157,6 +16219,7 @@ components:
           - CONTRACT_STARTED
           - CONTRACT_COMPLETED
           - BOOKING_REMINDER
+          - PASSWORD_RESET_REQUESTED
         title:
           type: string
         body:
