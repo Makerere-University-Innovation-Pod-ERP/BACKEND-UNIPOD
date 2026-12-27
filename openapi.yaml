@@ -18142,6 +18142,16 @@ components:
         updatedAt:
           type: string
           format: date-time
+        paymentRequired:
+          type: boolean
+          description: Whether the requester's role is charged for bookings (booking.payment.required-by-role).
+        paymentStatus:
+          type: string
+          enum:
+          - NOT_REQUIRED
+          - AWAITING_PAYMENT
+          - PAID
+          description: AWAITING_PAYMENT until the booking invoice is paid; approval is refused with PAYMENT_REQUIRED until then.
     BookingPage:
       type: object
       required:

@@ -6,7 +6,9 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -170,7 +172,7 @@ public class BookingService {
         notifyRequester(booking, NotificationType.BOOKING_REQUESTED,
                 "Booking request received: " + booking.getReference(),
                 "Your request for " + facility.getName() + " has been submitted and is awaiting review.");
-        return BookingResponse.from(booking);
+        return view(booking);
     }
 
     /**
@@ -187,7 +189,7 @@ public class BookingService {
         auditTrail.record(actor, "booking.approved", "booking", booking.getId(),
                 AuditTrail.details("status", BookingStatus.PENDING.name()),
                 AuditTrail.details("status", booking.getStatus().name(), "decision", "APPROVED"));
-        return BookingResponse.from(booking);
+        return view(booking);
     }
 
     /**
@@ -203,19 +205,19 @@ public class BookingService {
         auditTrail.record(actor, "booking.cancelled", "booking", id,
                 AuditTrail.details("status", previousStatus.name()),
                 AuditTrail.details("status", BookingStatus.CANCELLED.name()));
-        return BookingResponse.from(booking);
+        return view(booking);
     }
 
     @Transactional(readOnly = true)
     public Page<BookingResponse> forRequester(String requesterId, Pageable pageable) {
         return bookings.findAllByRequesterIdOrderByStartsAtDescIdDesc(requesterId, pageable)
-                .map(BookingResponse::forSubmitter);
+                .map(booking -> BookingResponse.forSubmitter(view(booking)));
     }
 
     @Transactional(readOnly = true)
     public BookingResponse forRequester(UUID id, String requesterId) {
         return bookings.findByIdAndRequesterId(id, requesterId)
-                .map(BookingResponse::forSubmitter)
+                .map(booking -> BookingResponse.forSubmitter(view(booking)))
                 .orElseThrow(() -> new BookingNotFoundException(id));
     }
 
@@ -235,7 +237,8 @@ public class BookingService {
                     : bookings.findAllByStatusAndStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAtAscIdAsc(
                             status, from, to, pageable);
         }
-        return page.map(BookingResponse::from);
+        Map<String, Boolean> requiredByRequester = new HashMap<>();
+        return page.map(booking -> view(booking, requiredByRequester));
     }
 
     @Transactional(readOnly = true)
@@ -263,13 +266,14 @@ public class BookingService {
                     : bookings.findAllByFacility_IdInAndStatusAndStartsAtGreaterThanEqualAndStartsAtLessThanOrderByStartsAtAscIdAsc(
                             facilityIds, status, from, to, pageable);
         }
-        return page.map(BookingResponse::from);
+        Map<String, Boolean> requiredByRequester = new HashMap<>();
+        return page.map(booking -> view(booking, requiredByRequester));
     }
 
     @Transactional(readOnly = true)
     public BookingResponse get(UUID id) {
         return bookings.findById(id)
-                .map(BookingResponse::from)
+                .map(this::view)
                 .orElseThrow(() -> new BookingNotFoundException(id));
     }
 
@@ -306,7 +310,7 @@ public class BookingService {
             auditTrail.record(actor, "booking.approved", "booking", id,
                     AuditTrail.details("status", BookingStatus.PENDING.name()),
                     AuditTrail.details("status", booking.getStatus().name(), "decision", d));
-            return BookingResponse.from(booking);
+            return view(booking);
         }
         if ("DECLINED".equals(d) || "REJECTED".equals(d)) {
             String cleanReason = clean(note);
@@ -319,7 +323,7 @@ public class BookingService {
             auditTrail.record(actor, "booking.rejected", "booking", id,
                     AuditTrail.details("status", BookingStatus.PENDING.name()),
                     AuditTrail.details("status", booking.getStatus().name(), "reason", cleanReason));
-            return BookingResponse.from(booking);
+            return view(booking);
         }
         throw new InvalidBookingException("decision must be APPROVED or DECLINED.");
     }
@@ -344,7 +348,7 @@ public class BookingService {
         bookings.saveAndFlush(booking);
         auditTrail.record(actor, "booking.returned", "booking", id, null,
                 AuditTrail.details("status", booking.getStatus().name(), "condition", stored));
-        return BookingResponse.from(booking);
+        return view(booking);
     }
 
     @Transactional
@@ -365,7 +369,7 @@ public class BookingService {
         auditTrail.record(actor, "booking.rescheduled", "booking", id,
                 AuditTrail.details("startsAt", previousStart.toString()),
                 AuditTrail.details("startsAt", startsAt.toString(), "endsAt", endsAt.toString()));
-        return BookingResponse.from(booking);
+        return view(booking);
     }
 
     @Transactional
@@ -376,7 +380,7 @@ public class BookingService {
         auditTrail.record(actor, "booking.checked_in", "booking", id,
                 AuditTrail.details("status", BookingStatus.APPROVED.name()),
                 AuditTrail.details("status", booking.getStatus().name()));
-        return BookingResponse.from(booking);
+        return view(booking);
     }
 
     @Transactional
@@ -387,7 +391,7 @@ public class BookingService {
         auditTrail.record(actor, "booking.checked_out", "booking", id,
                 AuditTrail.details("status", BookingStatus.CHECKED_IN.name()),
                 AuditTrail.details("status", booking.getStatus().name()));
-        return BookingResponse.from(booking);
+        return view(booking);
     }
 
     @Transactional
@@ -407,7 +411,7 @@ public class BookingService {
         notifyRequester(booking, NotificationType.BOOKING_CANCELLED,
                 "Booking cancelled: " + booking.getReference(),
                 "Your booking for " + booking.getFacility().getName() + " has been cancelled.");
-        return BookingResponse.forSubmitter(booking);
+        return BookingResponse.forSubmitter(view(booking));
     }
 
     private Booking lockBooking(UUID id) {
@@ -483,26 +487,46 @@ public class BookingService {
     }
 
     private void requirePaymentIfNeeded(Booking booking) {
+        if (paymentRequired(booking, new HashMap<>()) && !paymentReceived(booking)) {
+            throw new OperationsConflictException(
+                    "PAYMENT_REQUIRED",
+                    "Payment is required before this booking can be approved."
+            );
+        }
+    }
+
+    private BookingResponse view(Booking booking) {
+        return view(booking, new HashMap<>());
+    }
+
+    /**
+     * The booking as the API shows it, with what the requester still owes. The payment rule is configuration
+     * (booking.payment.required-by-role); when nothing is configured this costs nothing. The cache keeps one
+     * lookup per requester across a page.
+     */
+    private BookingResponse view(Booking booking, Map<String, Boolean> requiredByRequester) {
+        BookingResponse response = BookingResponse.from(booking);
+        if (!paymentConfig.requiredByRole().containsValue(Boolean.TRUE) || !paymentRequired(booking, requiredByRequester)) {
+            return response;
+        }
+        return response.withPayment(true, paymentReceived(booking) ? BookingResponse.PAID : BookingResponse.AWAITING_PAYMENT);
+    }
+
+    private boolean paymentRequired(Booking booking, Map<String, Boolean> requiredByRequester) {
         String requesterEmail = booking.getRequesterId();
         if (requesterEmail == null || !requesterEmail.contains("@")) {
-            return;
+            return false;
         }
-        var user = users.findByEmailIgnoreCase(requesterEmail);
-        if (user.isEmpty()) {
-            return;
-        }
-        String role = user.get().getRole().name();
-        Boolean required = paymentConfig.requiredByRole().get(role);
-        if (Boolean.TRUE.equals(required)) {
-            var paidInvoice = invoices.findFirstBySourceTypeAndSourceIdOrderByCreatedAtDescIdDesc(
-                    InvoiceSourceType.BOOKING, booking.getId().toString());
-            if (paidInvoice.isEmpty() || paidInvoice.get().getStatus() != InvoiceStatus.PAID) {
-                throw new OperationsConflictException(
-                        "PAYMENT_REQUIRED",
-                        "Payment is required before this booking can be approved."
-                );
-            }
-        }
+        return requiredByRequester.computeIfAbsent(requesterEmail.toLowerCase(Locale.ROOT), email -> users.findByEmailIgnoreCase(email)
+                .map(user -> Boolean.TRUE.equals(paymentConfig.requiredByRole().get(user.getRole().name())))
+                .orElse(false));
+    }
+
+    private boolean paymentReceived(Booking booking) {
+        return invoices.findFirstBySourceTypeAndSourceIdOrderByCreatedAtDescIdDesc(
+                        InvoiceSourceType.BOOKING, booking.getId().toString())
+                .map(invoice -> invoice.getStatus() == InvoiceStatus.PAID)
+                .orElse(false);
     }
 
     private void saveGuests(UUID bookingId, Set<UUID> guestIds) {

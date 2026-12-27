@@ -30,8 +30,15 @@ public record BookingResponse(
         Instant returnedAt,
         String returnNotes,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        boolean paymentRequired,
+        String paymentStatus
 ) {
+    /** NOT_REQUIRED, AWAITING_PAYMENT or PAID: what the requester still owes before this booking can be approved. */
+    public static final String NOT_REQUIRED = "NOT_REQUIRED";
+    public static final String AWAITING_PAYMENT = "AWAITING_PAYMENT";
+    public static final String PAID = "PAID";
+
     public static BookingResponse from(Booking booking) {
         return new BookingResponse(
                 booking.getId(),
@@ -58,20 +65,33 @@ public record BookingResponse(
                 booking.getReturnedAt(),
                 booking.getReturnNotes(),
                 booking.getCreatedAt(),
-                booking.getUpdatedAt()
+                booking.getUpdatedAt(),
+                false,
+                NOT_REQUIRED
         );
     }
 
+    public BookingResponse withPayment(boolean required, String status) {
+        return new BookingResponse(
+                id, reference, facilityId, facilityName, facilityLocation, requesterId, purpose, startsAt, endsAt,
+                attendees, operator, this.status, rejectionReason, requestType, isEquipmentRequest, equipmentName,
+                purposeDetail, decisionNote, decidedAt, conditionOut, conditionReturned, returnedAt, returnNotes,
+                createdAt, updatedAt, required, status);
+    }
+
     public static BookingResponse forSubmitter(Booking booking) {
-        BookingResponse response = from(booking);
+        return forSubmitter(from(booking));
+    }
+
+    /** The submitter's view hides the staff decision and return notes; the payment status stays, they are the ones who pay. */
+    public static BookingResponse forSubmitter(BookingResponse response) {
         return new BookingResponse(
                 response.id(), response.reference(), response.facilityId(), response.facilityName(),
                 response.facilityLocation(), response.requesterId(), response.purpose(), response.startsAt(),
                 response.endsAt(), response.attendees(), response.operator(), response.status(),
                 response.rejectionReason(), response.requestType(), response.isEquipmentRequest(),
                 response.equipmentName(), response.purposeDetail(), null, null, null, null, null, null,
-                response.createdAt(), response.updatedAt()
+                response.createdAt(), response.updatedAt(), response.paymentRequired(), response.paymentStatus()
         );
     }
 }
-
